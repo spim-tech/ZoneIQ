@@ -1,0 +1,4 @@
+CREATE TABLE IF NOT EXISTS users (id INTEGER PRIMARY KEY, email TEXT NOT NULL UNIQUE, name TEXT NOT NULL, role TEXT NOT NULL CHECK (role IN ('admin','builder','pilot')), city TEXT, salt TEXT NOT NULL, hash TEXT NOT NULL, fails INTEGER NOT NULL DEFAULT 0, locked_until INTEGER NOT NULL DEFAULT 0);
+CREATE TABLE IF NOT EXISTS sessions (token TEXT PRIMARY KEY, user_id INTEGER NOT NULL, expires INTEGER NOT NULL);
+CREATE TABLE IF NOT EXISTS requests (id INTEGER PRIMARY KEY, builder_id INTEGER NOT NULL, city TEXT NOT NULL, area TEXT NOT NULL, deliverables TEXT NOT NULL, deadline TEXT, budget INTEGER, notes TEXT, status TEXT NOT NULL DEFAULT 'New', assign TEXT, pilot_id INTEGER, price INTEGER, fee INTEGER);
+CREATE TABLE IF NOT EXISTS declines (request_id INTEGER NOT NULL, pilot_id INTEGER NOT NULL, PRIMARY KEY (request_id, pilot_id));

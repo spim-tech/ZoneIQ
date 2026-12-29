@@ -13,6 +13,7 @@
   <a class="nav" href="#coverage">Coverage review</a>
   <a class="nav" href="#board">Request board</a>
   <a class="nav" href="#demand">Demand heatmap</a>
+  <a class="nav" href="#accounts">Accounts</a>
   <a class="nav" href="coverage.html">Coverage map</a>
   <a class="nav" href="login.html">Switch role</a>
   <div class="who"><b id="who-role">Admin (demo)</b>Platform operator</div>
@@ -20,23 +21,26 @@
 <main class="d">
   <div class="d-head"><div><span class="eyebrow" style="color:#0E8F9A">Admin</span><h1>Operations</h1></div></div>
   <div class="cards">
-    <div class="kpi"><span>Pending pilots</span><b id="k1">0</b></div>
-    <div class="kpi"><span>Coverage to review</span><b>4</b></div>
+    <div class="kpi"><span>Pilot accounts</span><b id="k1">0</b></div>
     <div class="kpi"><span>Open requests</span><b id="k3">0</b></div>
     <div class="kpi"><span>To quality check</span><b id="k4">0</b></div>
     <div class="kpi"><span>Our share, delivered</span><b id="k5">₹0</b></div>
   </div>
 
-  <section class="d-sec" id="pilots" style="padding:0"><h2>Pilot approval queue</h2><p>Verify DGCA licence and drone UIN, then approve.</p>
-    <div class="panel"><table class="t"><thead><tr><th>Pilot</th><th>City</th><th>Drone</th><th>DGCA / UIN</th><th>Status</th><th></th></tr></thead><tbody id="pq"></tbody></table></div></section>
-
-  <section class="d-sec" id="coverage" style="padding:0"><h2>Coverage review queue</h2><p>Check airspace permissions and hosting preference before listing.</p>
-    <div class="panel"><table class="t"><thead><tr><th>Area</th><th>Pilot</th><th>Shot</th><th>Types</th><th>Airspace</th><th></th></tr></thead><tbody id="cq"></tbody></table></div></section>
-
-  <section class="d-sec" id="board" style="padding:0"><h2>Request board</h2><p>Set the price, then assign a pilot, open it to city pilots, or use the in-house team. <button class="btn" type="button" id="reset">Reset demo data</button></p>
+  <section class="d-sec" id="board" style="padding:0"><h2>Request board</h2><p>Set the price, then assign a pilot, open it to city pilots, or use the in-house team.</p>
     <div class="panel"><table class="t"><thead><tr><th>ID</th><th>Builder</th><th>Area</th><th>Deliver</th><th>Budget</th><th>Price / pilot / us</th><th>Status</th><th></th></tr></thead><tbody id="rb"></tbody></table></div></section>
 
   <section class="d-sec" id="demand" style="padding:0"><h2>Demand heatmap</h2><p>Builder requests by area. Darker means more demand.</p><div class="heat" id="heat"></div></section>
+
+  <section class="d-sec" id="accounts" style="padding:0"><h2>Accounts</h2><p>Create a login for a builder, pilot or team member. Share the password with them privately.</p>
+    <form class="panel" id="user-form" style="padding:24px;max-width:420px">
+      <div class="field"><label class="f" for="un">Name</label><input id="un" required></div>
+      <div class="field"><label class="f" for="ue">Email</label><input id="ue" type="email" required></div>
+      <div class="field"><label class="f" for="up">Password (10 or more characters)</label><input id="up" type="password" minlength="10" required autocomplete="new-password"></div>
+      <div class="field"><label class="f" for="ur">Role</label><select id="ur"><option value="builder">Builder</option><option value="pilot">Drone pilot</option><option value="admin">SPIM team</option></select></div>
+      <div class="field"><label class="f" for="uc">City (needed for pilots)</label><select id="uc"><option value="">—</option><option>Hyderabad</option><option>Coimbatore</option><option>Chennai</option></select></div>
+      <button class="pill" type="submit">Create account</button>
+    </form></section>
 </main>
 
 <div class="scrim"></div>
@@ -56,60 +60,47 @@
 <script src="data.js"></script><script src="js/dash.js"></script><script src="js/store.js"></script>
 <script>
 const D = ZONEIQ;
-const pend = D.pilots.filter(p => p.status === "pending");
-$("#k1").textContent = pend.length;
-$("#pq").innerHTML = D.pilots.map(p => `<tr><td>${p.name}</td><td>${p.city}</td><td>${p.drone}</td><td>${p.dgca}<br><small class="muted">${p.uin}</small></td><td><span class="st st-${p.status}">${p.status}</span></td>
- <td>${p.status === "pending" ? `<button class="btn pri" data-a="ok">Approve</button><button class="btn no" data-a="no">Reject</button>` : ""}</td></tr>`).join("");
-const cov = [["Kokapet, Hyderabad","P1","2026-08-27","Photos, Video","Green zone ✓"],["Narsingi, Hyderabad","P2","2025-11-04","Photos","Yellow zone, permission on file ✓"],["Navalur, Chennai","P5","2026-08-08","Photos, Ortho","Green zone ✓"],["Saravanampatti, Coimbatore","P7","2026-10-05","Photos, Video, 360","Green zone ✓"]];
-$("#cq").innerHTML = cov.map(c => `<tr><td>${c[0]}</td><td>${c[1]}</td><td>${c[2]}</td><td>${c[3]}</td><td>${c[4]}</td><td><button class="btn pri" data-a="cov">Approve</button><button class="btn" data-a="hold">Request info</button></td></tr>`).join("");
+let list = [], pilots = [];
 function action(r) {
-  if (r.status === "New") return r.deliverables === "Existing tour"
-    ? `<button class="btn pri" data-ex="${r.id}">Price &amp; deliver</button>`
-    : `<button class="btn pri" data-as="${r.id}">Price &amp; assign</button>`;
-  if (r.status === "Shot" || r.status === "QA") return `<button class="btn pri" data-done="${r.id}">Approve &amp; deliver</button>`;
-  return `<small class="muted">${esc(pilotName(r.pilot))}</small>`;
+  if (r.status === "New") return `<button class="btn pri" data-as="${r.id}">${r.deliverables === "Existing tour" ? "Price &amp; deliver" : "Price &amp; assign"}</button>`;
+  if (r.status === "Shot" || (r.status === "Accepted" && r.assign === "house")) return `<button class="btn pri" data-done="${r.id}">Approve &amp; deliver</button>`;
+  return `<small class="muted">${esc(r.pilot || { any: "Open to city pilots", house: "In-house team", existing: "Existing tour" }[r.assign] || "")}</small>`;
 }
-function render() {
-  const list = ZQStore.all();
+async function render() {
+  [list, pilots] = await Promise.all([api("requests"), api("pilots")]);
+  $("#k1").textContent = pilots.length;
   $("#k3").textContent = list.filter(r => r.status !== "Delivered").length;
-  $("#k4").textContent = list.filter(r => r.status === "Shot" || r.status === "QA").length;
+  $("#k4").textContent = list.filter(r => r.status === "Shot").length;
   $("#k5").textContent = fmtINR(list.filter(r => r.status === "Delivered" && r.price).reduce((t, r) => t + r.price - r.fee, 0));
-  $("#rb").innerHTML = list.map(r => `<tr><td>${r.id}</td><td>${esc(r.builder)}</td><td>${esc(r.area)}, ${esc(r.city)}</td><td>${esc(r.deliverables)}</td><td>${r.budget ? fmtINR(r.budget) : "—"}</td><td>${r.price ? `${fmtINR(r.price)} / ${fmtINR(r.fee)} / <b>${fmtINR(r.price - r.fee)}</b>` : "—"}</td><td><span class="st st-${r.status}">${r.status}</span></td><td>${action(r)}</td></tr>`).join("");
+  $("#rb").innerHTML = list.length ? list.map(r => `<tr><td>R-${r.id}</td><td>${esc(r.builder)}</td><td>${esc(r.area)}, ${esc(r.city)}</td><td>${esc(r.deliverables)}</td><td>${r.budget ? fmtINR(r.budget) : "—"}</td><td>${r.price ? `${fmtINR(r.price)} / ${fmtINR(r.fee)} / <b>${fmtINR(r.price - r.fee)}</b>` : "—"}</td><td><span class="st st-${r.status}">${r.status}</span></td><td>${action(r)}</td></tr>`).join("") : `<tr><td colspan="8" class="muted">No requests yet.</td></tr>`;
 }
-ZQStore.watch(render);
+start("admin", render);
 const max = Math.max(...D.areas.map(a => a.demandCount));
 $("#heat").innerHTML = [...D.areas].sort((a,b) => b.demandCount - a.demandCount).slice(0, 15).map(a =>
   `<div style="background:rgba(19,49,92,${.35 + .65 * a.demandCount / max})"><span>${a.area}</span><b>${a.demandCount}</b><small>${a.city}</small></div>`).join("");
 let cur = null;
-function open(id, existing) {
-  cur = { ...ZQStore.all().find(x => x.id === id), existing };
-  $("#as-title").textContent = `${cur.id} · ${cur.area}, ${cur.city}` + (existing ? " · existing tour (pilot gets their resale share)" : "");
+function open(id) {
+  cur = list.find(x => x.id === id);
+  const existing = cur.deliverables === "Existing tour";
+  $("#as-title").textContent = `R-${cur.id} · ${cur.area}, ${cur.city}` + (existing ? " · existing tour (pilot amount is their resale share)" : "");
   $("#pr").value = cur.budget || ""; $("#fee").value = "";
-  const local = D.pilots.filter(p => p.status === "approved" && p.city === cur.city);
-  $("#pl").innerHTML = local.map(p => `<option value="${p.id}">${p.name}</option>`).join("");
+  $("#pl").innerHTML = pilots.filter(p => p.city === cur.city).map(p => `<option value="${p.id}">${esc(p.name)}</option>`).join("");
   openDrawer("assign");
 }
-function money() {
-  const price = +$("#pr").value, fee = +$("#fee").value;
-  if (!price || $("#fee").value === "" || fee < 0 || fee > price) { toast("Enter a price, and a pilot amount no higher than it"); return null; }
-  return { price, fee };
+function assign(to, msg) {
+  if (!$("#pr").value || $("#fee").value === "") return toast("Enter the price and the pilot amount");
+  act(async () => { await api(`requests/${cur.id}/assign`, { to, pilot: $("#pl").value, price: +$("#pr").value, fee: +$("#fee").value }); return msg; }, render);
 }
-function finish(changes, msg) { ZQStore.update(cur.id, changes); closeDrawers(); render(); toast(msg); }
-$("#as-form").addEventListener("submit", e => {
-  e.preventDefault(); const m = money(); if (!m) return;
-  if (cur.existing) return finish({ ...m, status: "Delivered" }, "Tour delivered to builder");
-  const any = $("input[name=m]:checked").value === "any";
-  finish({ ...m, status: "Assigned", pilot: any ? "ANY" : $("#pl").value, declined: [] }, "Sent to pilot");
+$("#as-form").addEventListener("submit", e => { e.preventDefault(); assign($("input[name=m]:checked").value, "Saved"); });
+$("#inhouse").addEventListener("click", () => assign("house", "Assigned to in-house team"));
+$("#user-form").addEventListener("submit", e => {
+  e.preventDefault();
+  act(async () => { await api("users", { name: $("#un").value, email: $("#ue").value, password: $("#up").value, role: $("#ur").value, city: $("#uc").value }); e.target.reset(); return "Account created"; }, render);
 });
-$("#inhouse").addEventListener("click", () => { const m = money(); if (m) finish({ ...m, status: "Accepted", pilot: "HOUSE" }, "Assigned to in-house team"); });
 document.addEventListener("click", e => {
-  const a = e.target.closest("[data-a]");
-  if (a) { const m = {ok:"Pilot approved",no:"Pilot rejected",cov:"Coverage approved and listed",hold:"Info requested from pilot"}[a.dataset.a]; toast(m + " (prototype)"); a.closest("td").innerHTML = "<small class='muted'>Done</small>"; }
-  const s = e.target.closest("[data-as],[data-ex]");
-  if (s) open(s.dataset.as || s.dataset.ex, !!s.dataset.ex);
+  const s = e.target.closest("[data-as]"); if (s) open(+s.dataset.as);
   const d = e.target.closest("[data-done]");
-  if (d) { ZQStore.update(d.dataset.done, { status: "Delivered" }); render(); toast("Delivered to builder"); }
-  if (e.target.id === "reset") { ZQStore.reset(); render(); toast("Demo data reset"); }
+  if (d) act(async () => { await api(`requests/${d.dataset.done}/approve`, {}); return "Delivered to builder"; }, render);
 });
 </script>
 </body>

@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>ZoneIQ · First setup</title>
+<link rel="stylesheet" href="css/style.css"><link rel="stylesheet" href="css/dash.css"></head>
+<body class="login">
+<div class="login-box">
+  <h1>First setup.</h1>
+  <p class="lead" style="color:var(--text-on-dark)">Creates the first SPIM account. It works once only.</p>
+  <form class="login-form" id="f">
+    <div class="field"><label class="f" for="key">Setup key</label><input id="key" type="password" required autocomplete="off"></div>
+    <div class="field"><label class="f" for="name">Your name</label><input id="name" required></div>
+    <div class="field"><label class="f" for="email">Email</label><input id="email" type="email" required></div>
+    <div class="field"><label class="f" for="password">Password (10 or more characters)</label><input id="password" type="password" minlength="10" required autocomplete="new-password"></div>
+    <button class="pill" type="submit">Create SPIM account</button>
+    <p class="fakebanner" id="msg" role="status"></p>
+  </form>
+</div>
+<script>
+document.getElementById("f").addEventListener("submit", async e => {
+  e.preventDefault();
+  const msg = document.getElementById("msg"), body = {};
+  ["key","name","email","password"].forEach(k => body[k] = document.getElementById(k).value);
+  try {
+    const res = await fetch("/api/setup", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
+    const data = await res.json(); if (!res.ok) throw new Error(data.error);
+    location.href = "login.html";
+  } catch (x) { msg.textContent = x.message || "Setup failed"; }
+});
+</script>
+</body>
+</html>

@@ -16,11 +16,11 @@
   <a class="nav" href="#library">Delivered content</a>
   <a class="nav" href="coverage.html">Coverage map</a>
   <a class="nav" href="login.html">Switch role</a>
-  <div class="who"><b id="who-role">Builder (demo)</b>Skyline Estates (demo)</div>
+  <div class="who"><b id="who-role">Builder (demo)</b>Builder account</div>
 </aside>
 <main class="d">
   <div class="d-head">
-    <div><span class="eyebrow" style="color:#0E8F9A">Builder</span><h1>Good morning, Skyline.</h1></div>
+    <div><span class="eyebrow" style="color:#0E8F9A">Builder</span><h1>Your projects.</h1></div>
     <button class="pill" data-open="req-drawer">New shoot request</button>
   </div>
 
@@ -28,7 +28,7 @@
     <div class="kpi"><span>Open requests</span><b id="k-open">0</b></div>
     <div class="kpi"><span>Delivered</span><b id="k-del">0</b></div>
     <div class="kpi"><span>Areas covered</span><b id="k-cov">0</b></div>
-    <div class="kpi"><span>Hosted in tours</span><b>3</b></div>
+    <div class="kpi"><span>Tours delivered</span><b id="k-tours">0</b></div>
   </div>
 
   <section class="d-sec" id="search" style="padding:0">
@@ -68,26 +68,27 @@
 <script src="https://unpkg.com/leaflet.markercluster@1.5.3/dist/leaflet.markercluster.js"></script>
 <script src="data.js"></script><script src="js/dash.js"></script><script src="js/store.js"></script><script src="js/icons.js"></script>
 <script>
-const D = ZONEIQ, ME = "Skyline Estates (demo)";
+const D = ZONEIQ;
 $("#k-cov").textContent = D.areas.filter(a => a.status === "available").length;
 $("#rl").innerHTML = D.areas.map(a => `<option value="${a.id}">${a.area}, ${a.city}</option>`).join("");
-function render() {
-  const mine = ZQStore.all().filter(r => r.builder === ME);
-  $("#k-open").textContent = mine.filter(r => r.status !== "Delivered").length;
-  $("#k-del").textContent = mine.filter(r => r.status === "Delivered").length;
-  $("#rq").innerHTML = mine.map(r => `<tr><td>${r.id}</td><td>${esc(r.area)}, ${esc(r.city)}</td><td>${esc(r.deliverables)}</td><td>${esc(r.deadline) || "—"}</td><td>${r.budget ? fmtINR(r.budget) : "—"}</td><td>${r.price ? fmtINR(r.price) : "—"}</td><td><span class="st st-${r.status}">${r.status}</span></td></tr>`).join("");
-  $("#lib").innerHTML = lib.concat(mine.filter(r => r.status === "Delivered" && r.pilot).map(r => [r.area, r.deliverables])).map(l => `<div class="tile"><div class="th"></div><div class="b"><b>${esc(l[0])}</b>${esc(l[1])}<br><span class="hosted">Hosted in virtual tour ✓</span></div></div>`).join("");
+async function render() {
+  const mine = await api("requests"), done = mine.filter(r => r.status === "Delivered");
+  $("#k-open").textContent = mine.length - done.length;
+  $("#k-del").textContent = $("#k-tours").textContent = done.length;
+  $("#rq").innerHTML = mine.length ? mine.map(r => `<tr><td>R-${r.id}</td><td>${esc(r.area)}, ${esc(r.city)}</td><td>${esc(r.deliverables)}</td><td>${esc(r.deadline) || "—"}</td><td>${r.budget ? fmtINR(r.budget) : "—"}</td><td>${r.price ? fmtINR(r.price) : "—"}</td><td><span class="st st-${r.status}">${r.status}</span></td></tr>`).join("") : `<tr><td colspan="7" class="muted">No requests yet.</td></tr>`;
+  $("#lib").innerHTML = done.length ? done.map(r => `<div class="tile"><div class="th"></div><div class="b"><b>${esc(r.area)}</b>${esc(r.deliverables)}<br><span class="hosted">Delivered ✓</span></div></div>`).join("") : `<p class="muted">Nothing delivered yet.</p>`;
 }
 $("#req-form").addEventListener("submit", e => {
   e.preventDefault();
   const a = D.areas.find(x => x.id === +$("#rl").value);
   const types = $$("#req-form .pick input").filter(i => i.checked).map(i => i.parentNode.textContent.trim());
   if (!types.length) return toast("Pick at least one deliverable");
-  const id = ZQStore.add({ builder: ME, city: a.city, area: a.area, deliverables: types.join(" + "), deadline: $("#rd").value, budget: +$("#rb").value || 0, notes: $("#rn").value });
-  e.target.reset(); closeDrawers(); render(); toast(id + " sent to SPIM");
+  act(async () => {
+    const r = await api("requests", { city: a.city, area: a.area, deliverables: types.join(" + "), deadline: $("#rd").value, budget: +$("#rb").value || 0, notes: $("#rn").value });
+    e.target.reset(); return `R-${r.id} sent to SPIM`;
+  }, render);
 });
-const lib = [["Kokapet","Aerial + video"],["Tellapur","Drone video"],["Financial District","360 panorama"]];
-ZQStore.watch(render);
+start("builder", render);
 
 const COL = {available:"#34D399", partial:"#F5B84B", none:"#7C8CA3"};
 const map = L.map("bmap", {scrollWheelZoom:false}).setView(D.cityCenters.Hyderabad, 10);
@@ -102,7 +103,7 @@ function show(a) {
    <p style="font-size:13px;margin-bottom:6px">Content: ${a.types.join(", ") || "none yet"}</p>
    <p style="font-size:13px;margin-bottom:16px">Pilots nearby: ${a.pilotsNearby} · ${a.demandCount} builders asked for this area</p>${btns}`;
   $("#rl").value = a.id;
-  const u = $("#use"); if (u) u.onclick = () => { const id = ZQStore.add({ builder: ME, city: a.city, area: a.area, deliverables: "Existing tour", deadline: "", budget: 0 }); render(); toast(id + " sent to SPIM"); };
+  const u = $("#use"); if (u) u.onclick = () => act(async () => { const r = await api("requests", { city: a.city, area: a.area, deliverables: "Existing tour" }); return `R-${r.id} sent to SPIM`; }, render);
 }
 function loadCity(c) {
   grp.clearLayers();

@@ -12,7 +12,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Collect site files
-        run: rsync -a --exclude='.*' --exclude='*.md' --exclude='_site' ./ _site/
+        run: rsync -a --exclude='.*' --exclude='*.md' --exclude='_site' --exclude='functions' --exclude='db' ./ _site/
       - uses: cloudflare/wrangler-action@v3
         with:
           apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}

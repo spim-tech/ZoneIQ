@@ -16,7 +16,7 @@
   <a class="nav" href="#earn">Earnings</a>
   <a class="nav" href="coverage.html">Coverage map</a>
   <a class="nav" href="login.html">Switch role</a>
-  <div class="who"><b id="who-role">Drone Pilot (demo)</b>Arjun Reddy (demo)</div>
+  <div class="who"><b id="who-role">Drone Pilot (demo)</b>Pilot account</div>
 </aside>
 <main class="d">
   <div class="d-head"><div><span class="eyebrow" style="color:#0E8F9A">Drone pilot</span><h1>Your coverage.</h1></div>
@@ -62,29 +62,22 @@
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
 <script src="data.js"></script><script src="js/dash.js"></script><script src="js/store.js"></script>
 <script>
-const D = ZONEIQ, ME = D.pilots[0];
+const D = ZONEIQ;
 $("#sc").innerHTML = D.cities.map(c => `<option>${c}</option>`).join("");
 const fillSA = () => { const mine = new Set(["HITEC City","Gachibowli","Kokapet","Financial District"]); $("#sa").innerHTML = D.areas.filter(a => a.city === $("#sc").value).map(a => `<label><input type="checkbox" ${mine.has(a.area) ? "checked" : ""}> ${a.area}</label>`).join(""); };
 $("#sc").addEventListener("change", fillSA); fillSA();
 const mine = D.areas.filter(a => a.city === "Hyderabad" && a.status !== "none").slice(0, 5);
 $("#cv").innerHTML = mine.map((a, i) => `<tr><td>${a.area}</td><td>${a.lastShot}</td><td>${a.types.join(", ")}</td><td>${a.hosting === "Self" ? "Self-hosted" : "Platform"}</td><td><span class="st st-${i % 4 === 3 ? "pending" : "approved"}">${i % 4 === 3 ? "in review" : "listed"}</span></td></tr>`).join("");
-const forMe = r => r.pilot === ME.id || (r.pilot === "ANY" && r.city === ME.city && !(r.declined || []).includes(ME.id));
-function render() {
-  const jobs = ZQStore.all().filter(forMe);
-  $("#in").innerHTML = jobs.length ? jobs.map(r => `<tr><td>${r.id}</td><td>${esc(r.area)}</td><td>${esc(r.deliverables)}</td><td>${esc(r.deadline) || "—"}</td><td>${r.fee != null ? fmtINR(r.fee) : "—"}</td><td><span class="st st-${r.status}">${r.status}</span></td><td>${
-    r.status === "Assigned" ? `<button class="btn pri" data-r="y" data-id="${r.id}">Accept</button><button class="btn no" data-r="n" data-id="${r.id}">Decline</button>`
-    : r.status === "Accepted" ? `<button class="btn pri" data-r="s" data-id="${r.id}">Mark as shot</button>` : ""}</td></tr>`).join("")
+async function render() {
+  const jobs = await api("requests");
+  $("#in").innerHTML = jobs.length ? jobs.map(r => `<tr><td>R-${r.id}</td><td>${esc(r.area)}</td><td>${esc(r.deliverables)}</td><td>${esc(r.deadline) || "—"}</td><td>${r.fee != null ? fmtINR(r.fee) : "—"}</td><td><span class="st st-${r.status}">${r.status}</span></td><td>${
+    r.status === "Assigned" ? `<button class="btn pri" data-r="accept" data-id="${r.id}">Accept</button><button class="btn no" data-r="decline" data-id="${r.id}">Decline</button>`
+    : r.status === "Accepted" ? `<button class="btn pri" data-r="shot" data-id="${r.id}">Mark as shot</button>` : ""}</td></tr>`).join("")
     : `<tr><td colspan="7" class="muted">No jobs yet.</td></tr>`;
 }
-ZQStore.watch(render);
+start("pilot", render);
 document.addEventListener("click", e => { const b = e.target.closest("[data-r]"); if (!b) return;
-  const r = ZQStore.all().find(x => x.id === b.dataset.id), act = b.dataset.r;
-  if (!r || !forMe(r)) return render();
-  if (act === "y") ZQStore.update(r.id, { status: "Accepted", pilot: ME.id });
-  else if (act === "s") ZQStore.update(r.id, { status: "Shot" });
-  else if (r.pilot === "ANY") ZQStore.update(r.id, { declined: [...(r.declined || []), ME.id] });
-  else ZQStore.update(r.id, { status: "New", pilot: null });
-  render(); toast({ y: "Job accepted", n: "Job declined", s: "Sent to SPIM for checking (no file upload in this demo)" }[act]);
+  act(async () => { await api(`requests/${b.dataset.id}/${b.dataset.r}`, {}); return { accept: "Job accepted", decline: "Job declined", shot: "Sent to SPIM for checking" }[b.dataset.r]; }, render);
 });
 document.querySelectorAll("input[name=h]").forEach(r => r.addEventListener("change", () => $("#selfguide").style.display = $("#selfh").checked ? "block" : "none"));
 let pm, pk;
