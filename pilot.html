@@ -23,10 +23,7 @@
     <button class="pill" data-open="cov-drawer">Add coverage</button></div>
 
   <div class="two-col d-sec" id="profile">
-    <div class="panel" style="padding:24px"><span class="eyebrow" style="color:#0E8F9A">Profile completeness</span>
-      <b style="font:500 44px var(--serif)">80%</b><div class="bar"><i style="width:80%"></i></div>
-      <p style="font-size:13px">Done: identity, DGCA licence, drone UIN, service areas.<br>Left: sign the NOC, add portfolio link.</p>
-      <p style="margin-top:12px"><span class="st st-approved">approved</span></p></div>
+    <div class="panel" style="padding:24px"><span class="eyebrow" style="color:#0E8F9A">Flying papers</span><div id="papers" style="font-size:13px;margin-top:8px">Checking…</div></div>
     <div class="panel" style="padding:24px"><span class="eyebrow" style="color:#0E8F9A">Hosting preference</span>
       <div class="pick" style="margin-top:8px"><label><input type="radio" name="h" checked> Platform-hosted (recommended)</label><label><input type="radio" name="h" id="selfh"> Self-hosted</label></div>
       <p id="selfguide" style="font-size:13px;margin-top:14px;display:none"><b>Self-host in 3 steps:</b> 1) host the content, 2) share the link or embed code, 3) we show it in the tour.</p></div>
@@ -75,7 +72,13 @@ async function render() {
     : r.status === "Accepted" ? `<button class="btn pri" data-r="shot" data-id="${r.id}">Mark as shot</button>` : ""}</td></tr>`).join("")
     : `<tr><td colspan="7" class="muted">No jobs yet.</td></tr>`;
 }
-start("pilot", render);
+function showPapers(c) {
+  $("#papers").innerHTML = !c ? "Pilot checks are not switched on yet." :
+    `<p style="margin-bottom:8px"><span class="st st-${c.ok ? "approved" : "pending"}">${c.ok ? "cleared to fly" : "not cleared"}</span></p>
+     <p>Certificate: ${esc(c.cert_no) || "not on file"}${c.cert_expiry ? ", until " + esc(c.cert_expiry) : ""}<br>Drone UIN: ${esc(c.uin) || "not on file"}<br>Insurance: ${c.insurance_expiry ? "until " + esc(c.insurance_expiry) : "not on file"}</p>
+     ${c.ok ? "" : "<p style='margin-top:8px'>You can't accept jobs until SPIM records a certificate and insurance that are in date.</p>"}`;
+}
+start("pilot", me => { showPapers(me.compliance); return render(); });
 document.addEventListener("click", e => { const b = e.target.closest("[data-r]"); if (!b) return;
   act(async () => { await api(`requests/${b.dataset.id}/${b.dataset.r}`, {}); return { accept: "Job accepted", decline: "Job declined", shot: "Sent to SPIM for checking" }[b.dataset.r]; }, render);
 });

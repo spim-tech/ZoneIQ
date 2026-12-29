@@ -5,77 +5,41 @@
 <title>ZoneIQ · Coverage map</title>
 <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
 <style>
-*{box-sizing:border-box;margin:0}body{font:14px system-ui,sans-serif;display:flex;height:100vh;color:#0b2545;background:#eaf5f9}
-aside{width:340px;flex:none;padding:20px;overflow:auto;background:#fff}#map{flex:1}
-h1{font-size:20px}small,.muted{color:#5b7189}
-.key{display:flex;gap:12px;flex-wrap:wrap;margin:14px 0;font-size:12px}.key i{display:inline-block;width:14px;height:10px;margin-right:4px;border:2px solid}
-button{font:inherit;padding:8px 12px;border:1px solid #c5d5e4;border-radius:20px;background:#fff;cursor:pointer;color:inherit}button.pri{background:#2dd4e0;border-color:#2dd4e0}
-.card{border:1px solid #dbe6ef;border-radius:10px;padding:14px;margin:14px 0}.card p{margin:6px 0}
-.glimpse{height:110px;border-radius:8px;background:linear-gradient(135deg,#13315c,#2dd4e0);color:#fff;display:flex;align-items:center;justify-content:center;margin-bottom:10px}
-li{list-style:none;padding:8px 0;border-bottom:1px solid #eef3f7;cursor:pointer;display:flex;justify-content:space-between;gap:8px}ul{padding:0}
-@media(max-width:700px){body{flex-direction:column}aside{width:auto;height:50vh}}
+*{box-sizing:border-box;margin:0}[hidden]{display:none!important}
+body{font:14px system-ui,sans-serif;display:flex;height:100vh;color:#0b2545;background:#eaf5f9}
+aside{width:370px;flex:none;padding:18px;overflow:auto;background:#fff}
+#maps{flex:1;display:flex;gap:4px;min-width:0}.pane{flex:1;position:relative;min-width:0}.pane>div{position:absolute;inset:0}
+.pane>span{position:absolute;z-index:1000;top:8px;left:50%;transform:translateX(-50%);background:#0b2545;color:#fff;padding:4px 10px;border-radius:20px;white-space:nowrap;font-size:12px}
+h1{font-size:20px}h2{font-size:15px;margin-bottom:4px}small,.muted{color:#5b7189}a{color:#0e8f9a}
+.key{display:flex;gap:10px;flex-wrap:wrap;margin:10px 0;font-size:12px}.key i{display:inline-block;width:16px;margin-right:4px;border-top:4px solid;vertical-align:middle}
+button,select,input{font:inherit;color:inherit;padding:6px 10px;border:1px solid #c5d5e4;border-radius:8px;background:#fff;max-width:100%}
+button{cursor:pointer;border-radius:20px}button.pri,button[aria-pressed=true]{background:#2dd4e0;border-color:#2dd4e0}
+.row{display:flex;gap:6px;flex-wrap:wrap;margin:8px 0}label{display:block;margin:6px 0;font-size:12px}label input,label select{display:block;width:100%;font-size:14px}
+.card{border:1px solid #dbe6ef;border-radius:10px;padding:12px;margin:10px 0}.card p{margin:6px 0}
+.glimpse{height:80px;border-radius:8px;background:linear-gradient(135deg,#13315c,#2dd4e0);color:#fff;display:flex;align-items:center;justify-content:center;margin:8px 0}
+ul{padding:0}li{list-style:none;border-bottom:1px solid #eef3f7}li button{width:100%;border:0;border-radius:0;display:flex;justify-content:space-between;gap:8px;text-align:left;padding:8px 2px}
+li button[aria-pressed=true]{background:#e6f9fb}
+#banner{background:#fff4d6;border-radius:8px;padding:8px;margin-top:8px;font-size:12px}
+@media(max-width:760px){body{flex-direction:column}aside{width:auto;height:50vh}#maps{flex-direction:column}}
 </style>
 </head>
 <body>
 <aside>
-  <h1>Areas we have covered</h1><small>Sample shapes for demonstration, not real surveys.</small>
-  <div class="key"><span><i style="border-color:#16a36a;background:#16a36a55"></i>Shot in last 6 months</span><span><i style="border-color:#d98a00;background:#d98a0055"></i>Older</span><span><i style="border-color:#2563eb;border-style:dashed"></i>Requested, not shot</span></div>
-  <div><button id="draw">Draw a new patch</button> <button id="base">Satellite</button></div>
-  <div id="info" class="card" aria-live="polite">Click a patch to see what was shot.</div>
-  <b id="total"></b><ul id="list"></ul>
+  <h1>Areas we have covered</h1><a href="login.html">Log in</a>
+  <div id="banner" hidden></div>
+  <div class="key"><span><i style="border-color:#16a36a"></i>Shot in last 6 months</span><span><i style="border-color:#d98a00"></i>Older</span><span><i style="border-color:#2563eb;border-top-style:dashed"></i>Not covered</span><span><i style="border-color:#7c3aed"></i>Flight path</span></div>
+  <div class="row"><button id="add" hidden>Add road or site</button><button id="base">Satellite</button></div>
+  <div id="tool" class="card" hidden></div>
+  <div id="info" class="card" aria-live="polite">Pick a road or site.</div>
+  <ul id="list"></ul>
 </aside>
-<div id="map"></div>
+<div id="maps">
+  <div class="pane"><div id="map"></div><span id="labelA" hidden></span></div>
+  <div class="pane" id="pane2" hidden><div id="map2"></div><span id="labelB"></span></div>
+</div>
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
 <script src="js/maps-config.js"></script>
-<script>
-// Sample footprints. Real ones come from the pilot's drawing or flight log.
-const P = [
- {name:"Kokapet, north block", date:"2026-10-21", pts:[[17.4005,78.3285],[17.4018,78.3362],[17.3972,78.3390],[17.3941,78.3344],[17.3960,78.3280]]},
- {name:"Kokapet, lake side",   date:"2026-08-27", pts:[[17.3930,78.3300],[17.3935,78.3368],[17.3884,78.3372],[17.3878,78.3318]]},
- {name:"Narsingi",             date:"2025-11-04", pts:[[17.3905,78.3560],[17.3915,78.3640],[17.3852,78.3662],[17.3838,78.3575]]},
- {name:"Financial District",   date:"2026-09-18", pts:[[17.4172,78.3340],[17.4168,78.3428],[17.4103,78.3420],[17.4110,78.3345]]},
- {name:"Puppalguda",           date:null,         pts:[[17.4055,78.3685],[17.4060,78.3760],[17.3995,78.3765],[17.3990,78.3695]]}
-];
-const sixMonthsAgo = new Date(); sixMonthsAgo.setMonth(sixMonthsAgo.getMonth()-6);
-const colour = p => !p.date ? "#2563eb" : new Date(p.date) >= sixMonthsAgo ? "#16a36a" : "#d98a00";
-const acres = pts => { // shoelace on a local flat projection, fine for site-sized shapes
-  const k = 111320, c = Math.cos(pts[0][0]*Math.PI/180); let s = 0;
-  pts.forEach((a,i) => { const b = pts[(i+1)%pts.length]; s += (a[1]*k*c)*(b[0]*k) - (b[1]*k*c)*(a[0]*k); });
-  return Math.abs(s/2)/4046.86;
-};
-const $ = id => document.getElementById(id);
-const map = L.map("map");
-const tile = c => L.tileLayer(c.url,{attribution:c.attr,maxZoom:c.maxZoom});
-const street = tile(ZQ_MAPS.osm).addTo(map), sat = tile(ZQ_MAPS.sat);
-$("base").onclick = e => { const on = map.hasLayer(sat); map.removeLayer(on?sat:street); (on?street:sat).addTo(map); e.target.textContent = on?"Satellite":"Street map"; };
-
-function show(p) {
-  map.flyToBounds(p.layer.getBounds(), {padding:[80,80], maxZoom:16});
-  $("info").innerHTML = p.date
-   ? `<div class="glimpse">Glimpse preview goes here</div><b>${p.name}</b><p>${acres(p.pts).toFixed(1)} acres covered · shot ${p.date}</p><button class="pri" id="req">Request this tour</button>`
-   : `<b>${p.name}</b><p>${acres(p.pts).toFixed(1)} acres requested · not shot yet</p>`;
-  const r = $("req"); if (r) r.onclick = () => { r.textContent = "Requested (demo, nothing sent)"; r.disabled = true; };
-}
-P.forEach(p => {
-  p.layer = L.polygon(p.pts,{color:colour(p),weight:3,fillOpacity:p.date?.35:.08,dashArray:p.date?null:"8 8"})
-    .bindTooltip(p.name,{sticky:true}).on("click",() => { if (!drawing) show(p); }).addTo(map);
-  const li = document.createElement("li"); li.tabIndex = 0;
-  li.innerHTML = `<span style="color:${colour(p)}">■ <span style="color:#0b2545">${p.name}</span></span><small>${acres(p.pts).toFixed(1)} ac</small>`;
-  li.onclick = li.onkeydown = () => show(p); $("list").appendChild(li);
-});
-$("total").textContent = P.filter(p=>p.date).reduce((s,p)=>s+acres(p.pts),0).toFixed(0) + " acres shot";
-map.fitBounds(L.featureGroup(P.map(p=>p.layer)).getBounds(), {padding:[40,40]});
-
-// Pilot tool: click the corners, then finish.
-let drawing = false, pts = [], shape;
-$("draw").onclick = () => {
-  if (!drawing) { drawing = true; pts = []; if (shape) shape.remove(); shape = L.polygon([],{color:"#e11d48"}).addTo(map);
-    $("draw").textContent = "Finish patch"; $("info").textContent = "Click each corner of the area you shot."; return; }
-  drawing = false; $("draw").textContent = "Draw a new patch";
-  $("info").textContent = pts.length < 3 ? "A patch needs at least 3 corners." : `New patch: ${acres(pts).toFixed(1)} acres (not saved in this demo).`;
-  if (pts.length < 3) shape.remove();
-};
-map.on("click", e => { if (!drawing) return; pts.push([e.latlng.lat,e.latlng.lng]); shape.setLatLngs(pts); });
-</script>
+<script src="js/geo.js"></script>
+<script src="js/coverage.js"></script>
 </body>
 </html>

@@ -26,6 +26,24 @@ async function addUser(db, b, role) {
   } catch (e) { if (String(e.message).includes("UNIQUE")) throw new Fail(409, "That email already has an account"); throw e; }
 }
 
+// dates are compared as YYYY-MM-DD in India time
+const today = () => new Date(Date.now() + 19800000).toISOString().slice(0, 10);
+const date = (v, name, required = true) => {
+  const s = text(v, 10, name, required);
+  if (s && (!/^\d{4}-\d{2}-\d{2}$/.test(s) || new Date(s + "T00:00:00Z").toJSON()?.slice(0, 10) !== s)) throw new Fail(400, "Check the " + name);
+  return s;
+};
+const points = (v, min, max, name) => {
+  const ok = Array.isArray(v) && v.length >= min && v.length <= max && v.every(p => Array.isArray(p) && p.length === 2 &&
+    p.every(Number.isFinite) && Math.abs(p[0]) <= 90 && Math.abs(p[1]) <= 180);
+  if (!ok) throw new Fail(400, `Check the ${name}: ${min} to ${max} points of [latitude, longitude]`);
+  return JSON.stringify(v);
+};
+// certificate and insurance must both be on file and in date; the expiry day itself still counts
+const cleared = c => !!(c && c.cert_no && c.cert_expiry >= today() && c.insurance_expiry >= today());
+const paperwork = (db, id) => db.prepare("SELECT cert_no,cert_expiry,uin,insurance_expiry FROM compliance WHERE user_id=?").bind(id).first();
+const missing002 = e => /no such table: (places|captures|compliance)\b/.test(String(e.message));
+
 const cookie = (value, age) => `zq=${value}; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=${age}`;
 const token = request => (request.headers.get("cookie") || "").match(/(?:^|;\s*)zq=([0-9a-f]{64})/)?.[1];
 
@@ -35,7 +53,9 @@ async function route({ request, env }) {
   let b = {};
   if (request.method === "POST") {
     if (request.headers.get("origin") !== url.origin || !(request.headers.get("content-type") || "").startsWith("application/json")) throw new Fail(403, "Blocked");
-    b = await request.json().catch(() => { throw new Fail(400, "Bad request"); }) || {};
+    const raw = await request.text();
+    if (raw.length > 200000) throw new Fail(413, "That is too large to save");
+    try { b = JSON.parse(raw) || {}; } catch { throw new Fail(400, "Bad request"); }
   }
   const POST = p => request.method === "POST" && path === p, GET = p => request.method === "GET" && path === p;
 
@@ -68,9 +88,66 @@ async function route({ request, env }) {
   const only = role => { if (me.role !== role) throw new Fail(403, "Not allowed"); };
 
   if (POST("logout")) { await db.prepare("DELETE FROM sessions WHERE token=?").bind(await sha(t)).run(); return json({ ok: true }, 200, { "set-cookie": cookie("", 0) }); }
-  if (GET("me")) return json(me);
+  if (GET("me")) {
+    if (me.role !== "pilot") return json(me);
+    try { const c = await paperwork(db, me.id); return json({ ...me, compliance: { ...c, ok: cleared(c) } }); }
+    catch (e) { if (!missing002(e)) throw e; return json(me); }
+  }
   if (POST("users")) { only("admin"); if (!["builder", "pilot", "admin"].includes(b.role)) throw new Fail(400, "Pick a role"); await addUser(db, b, b.role); return json({ ok: true }); }
-  if (GET("pilots")) { only("admin"); return json((await db.prepare("SELECT id,name,city FROM users WHERE role='pilot' ORDER BY name").all()).results); }
+  if (GET("pilots")) {
+    only("admin");
+    try {
+      const rows = (await db.prepare("SELECT u.id,u.name,u.city,c.cert_no,c.cert_expiry,c.uin,c.insurance_expiry FROM users u LEFT JOIN compliance c ON c.user_id=u.id WHERE u.role='pilot' ORDER BY u.name").all()).results;
+      return json(rows.map(p => ({ ...p, ok: cleared(p) })));
+    } catch (e) {
+      if (!missing002(e)) throw e; // pilot list still works before 002.sql; "ok" is left out
+      return json((await db.prepare("SELECT id,name,city FROM users WHERE role='pilot' ORDER BY name").all()).results);
+    }
+  }
+  const comp = request.method === "POST" && path.match(/^pilots\/(\d+)\/compliance$/);
+  if (comp) {
+    only("admin");
+    if (!await db.prepare("SELECT 1 FROM users WHERE id=? AND role='pilot'").bind(+comp[1]).first()) throw new Fail(404, "No such pilot");
+    await db.prepare("INSERT OR REPLACE INTO compliance (user_id,cert_no,cert_expiry,uin,insurance_expiry) VALUES (?,?,?,?,?)")
+      .bind(+comp[1], text(b.cert_no, 40, "certificate number", false), date(b.cert_expiry, "certificate expiry", false), text(b.uin, 40, "drone UIN", false), date(b.insurance_expiry, "insurance expiry", false)).run();
+    return json({ ok: true });
+  }
+
+  if (GET("places")) {
+    const [places, caps] = await db.batch([
+      db.prepare("SELECT id,name,kind,city,geometry FROM places ORDER BY name"),
+      db.prepare("SELECT c.id,c.place_id,c.date,c.status,c.path,c.footprint,c.note,c.pilot_id,u.name AS pilot_name FROM captures c LEFT JOIN users u ON u.id=c.pilot_id ORDER BY c.date,c.id")
+    ]);
+    const visible = caps.results.filter(c => me.role === "admin" || c.status === "approved" || (me.role === "pilot" && c.pilot_id === me.id));
+    const shape = c => ({ id: c.id, date: c.date, status: c.status, ...(me.role === "builder" ? {} : { pilot_name: c.pilot_name }), path: JSON.parse(c.path), footprint: c.footprint ? JSON.parse(c.footprint) : null, note: c.note });
+    return json(places.results.map(p => ({ ...p, geometry: JSON.parse(p.geometry), captures: visible.filter(c => c.place_id === p.id).map(shape) })));
+  }
+  if (POST("places")) {
+    only("admin");
+    if (!["road", "site"].includes(b.kind)) throw new Fail(400, "Pick road or site");
+    const r = await db.prepare("INSERT INTO places (name,kind,city,geometry) VALUES (?,?,?,?) RETURNING id")
+      .bind(text(b.name, 100, "name"), b.kind, text(b.city, 60, "city"), points(b.geometry, b.kind === "road" ? 2 : 3, 500, "shape")).first();
+    return json({ id: r.id });
+  }
+  const shot = request.method === "POST" && path.match(/^places\/(\d+)\/captures$/);
+  if (shot) {
+    if (me.role === "builder") throw new Fail(403, "Not allowed");
+    if (!await db.prepare("SELECT 1 FROM places WHERE id=?").bind(+shot[1]).first()) throw new Fail(404, "No such place");
+    const day = date(b.date, "shoot date");
+    if (day > today()) throw new Fail(400, "The shoot date can't be in the future");
+    // a capture needs a flight path, a drawn footprint, or both
+    const footprint = b.footprint == null ? null : points(b.footprint, 3, 2000, "covered area");
+    const flight = footprint && (b.path == null || (Array.isArray(b.path) && !b.path.length)) ? "[]" : points(b.path, 2, 2000, "flight path");
+    const r = await db.prepare("INSERT INTO captures (place_id,pilot_id,date,status,path,footprint,note) VALUES (?,?,?,?,?,?,?) RETURNING id")
+      .bind(+shot[1], me.role === "pilot" ? me.id : null, day, me.role === "admin" ? "approved" : "pending", flight, footprint, text(b.note, 500, "note", false)).first();
+    return json({ id: r.id });
+  }
+  const ok = request.method === "POST" && path.match(/^captures\/(\d+)\/approve$/);
+  if (ok) {
+    only("admin");
+    if (!(await db.prepare("UPDATE captures SET status='approved' WHERE id=? AND status='pending'").bind(+ok[1]).run()).meta.changes) throw new Fail(409, "Already approved, or no such shoot");
+    return json({ ok: true });
+  }
 
   // a pilot's jobs: theirs, or open ones in their city that they haven't declined
   const forPilot = "(r.pilot_id=?1 OR (r.status='Assigned' AND r.assign='any' AND r.city=?2 AND NOT EXISTS (SELECT 1 FROM declines d WHERE d.request_id=r.id AND d.pilot_id=?1)))";
@@ -106,6 +183,7 @@ async function route({ request, env }) {
     else if (assign === "house") status = "Accepted";
     else if (assign === "one") {
       if (!await db.prepare("SELECT 1 FROM users WHERE id=? AND role='pilot' AND city=?").bind(+b.pilot, r.city).first()) throw new Fail(400, "Pick a pilot in " + r.city);
+      if (!cleared(await paperwork(db, +b.pilot))) throw new Fail(409, "This pilot's certificate or insurance is missing or expired");
       pilot = +b.pilot;
     } else if (assign !== "any") throw new Fail(400, "Pick who shoots it");
     await db.prepare("DELETE FROM declines WHERE request_id=?").bind(id).run();
@@ -113,6 +191,7 @@ async function route({ request, env }) {
   }
   if (act === "approve") { only("admin"); return run(db.prepare("UPDATE requests SET status='Delivered' WHERE id=? AND (status='Shot' OR (status='Accepted' AND assign='house'))").bind(id)); }
   only("pilot");
+  if (act === "accept" && !cleared(await paperwork(db, me.id))) throw new Fail(409, "Your certificate or insurance is missing or expired. Ask SPIM to update it.");
   if (act === "accept") return run(db.prepare(`UPDATE requests AS r SET status='Accepted',pilot_id=?1 WHERE r.id=?3 AND r.status='Assigned' AND ${forPilot}`).bind(me.id, me.city, id));
   if (act === "shot") return run(db.prepare("UPDATE requests SET status='Shot' WHERE id=? AND pilot_id=? AND status='Accepted'").bind(id, me.id));
   const job = await db.prepare(`SELECT r.assign FROM requests r WHERE r.id=?3 AND r.status='Assigned' AND ${forPilot}`).bind(me.id, me.city, id).first();
@@ -125,6 +204,7 @@ export async function onRequest(context) {
   try { return await route(context); }
   catch (e) {
     if (e instanceof Fail) return json({ error: e.message }, e.status);
+    if (missing002(e)) return json({ error: "Database update needed: run db/002.sql in the D1 console" }, 503);
     console.error(e); return json({ error: "Something went wrong" }, 500);
   }
 }
