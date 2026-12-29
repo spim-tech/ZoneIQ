@@ -1,0 +1,366 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ZoneIQ · Drone coverage for every area</title>
+<meta name="description" content="ZoneIQ connects real-estate builders with verified drone pilots and hosts the footage inside your virtual tour. Prototype with fictional data.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,400;0,500;0,600;1,400&family=Inter:wght@300;400;500&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+<link rel="stylesheet" href="https://unpkg.com/leaflet.markercluster@1.5.3/dist/MarkerCluster.css">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/pannellum@2.5.6/build/pannellum.css">
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+
+<nav class="top" aria-label="Main">
+  <div class="wrap">
+    <a class="logo" href="#top">Zone<b>IQ</b></a>
+    <ul>
+      <li><a href="#how">How it works</a></li>
+      <li><a href="#coverage">Coverage</a></li>
+      <li><a href="#builders">For builders</a></li>
+      <li><a href="#pilots">For pilots</a></li>
+      <li><a href="#hosting">Hosting</a></li>
+      <li><a href="login.html">Log in</a></li>
+    </ul>
+    <a class="pill sm" href="#coverage">Request coverage</a>
+    <button class="menu-btn" aria-label="Menu" aria-expanded="false">Menu</button>
+  </div>
+</nav>
+
+<header class="hero" id="top">
+  <video id="hero-video" autoplay muted loop playsinline poster="assets/hero-poster.jpg" aria-hidden="true">
+    <source src="assets/hero.webm" type="video/webm">
+    <source src="assets/hero.mp4" type="video/mp4">
+  </video>
+  <div class="hero-map" id="hero-map" role="img" aria-label="Map of areas with drone pilots available"></div>
+  <div class="hero-cap" id="hero-cap"></div>
+  <div class="wrap">
+    <span class="eyebrow">Drone coverage marketplace</span>
+    <h1>Every square foot, <em>seen from above.</em></h1>
+    <p>Drone coverage for any area, from verified local pilots, delivered straight into your virtual tour.</p>
+    <div class="btns">
+      <a class="pill" href="#coverage">Explore coverage</a>
+      <a class="pill ghost" href="#pilots">Join as a pilot</a>
+    </div>
+    <div class="stats">
+      <div><b id="stat-pilots">48+</b><span>Verified pilots</span></div>
+      <div><b id="stat-cities">5</b><span>Cities</span></div>
+      <div><b id="stat-acres">12,400+</b><span>Acres covered</span></div>
+    </div>
+    <p class="fake-note" style="margin-top:18px;font-size:11px;color:var(--muted)">Prototype figures are illustrative.</p>
+  </div>
+</header>
+
+<section class="light" id="builders">
+  <div class="wrap split">
+    <div class="reveal">
+      <span class="eyebrow">Why aerial context</span>
+      <p class="statement-text">A plot is only as convincing as its surroundings. Buyers want to see the road, the water, the neighbours and the skyline, and they decide faster when they can.</p>
+      <ul class="facts">
+        <li><b>Content</b>Aerial photos, 360 panoramas, drone video, orthomosaic maps</li>
+        <li><b>Turnaround</b>Existing coverage in days; fresh shoots on your deadline</li>
+        <li><b>Hosting</b>Delivered inside your virtual tour, no file wrangling</li>
+      </ul>
+    </div>
+    <figure class="portrait reveal">
+      <img src="assets/statement-portrait.jpg" alt="Aerial view of a residential tower cluster at blue hour" onerror="this.remove()">
+      <figcaption>Residential cluster · blue hour</figcaption>
+    </figure>
+  </div>
+</section>
+
+<section class="dark alt" id="how">
+  <div class="wrap">
+    <span class="eyebrow">How it works</span>
+    <h2 class="reveal">Three steps from site to tour.</h2>
+    <div class="steps">
+      <div class="step reveal">
+        <div class="n">01</div>
+        <svg viewBox="0 0 32 32" aria-hidden="true"><path d="M16 29s9-8.2 9-15a9 9 0 1 0-18 0c0 6.8 9 15 9 15z"/><circle cx="16" cy="14" r="3.2"/></svg>
+        <h3>Choose an area</h3><p>Search a city and area. See at a glance where coverage already exists.</p>
+      </div>
+      <div class="step reveal">
+        <div class="n">02</div>
+        <svg viewBox="0 0 32 32" aria-hidden="true"><rect x="4" y="6" width="24" height="20" rx="2"/><path d="M4 12h24M12 12v14"/></svg>
+        <h3>Reuse or request</h3><p>Use existing coverage instantly, or request a new shoot with your deadline and budget.</p>
+      </div>
+      <div class="step reveal">
+        <div class="n">03</div>
+        <svg viewBox="0 0 32 32" aria-hidden="true"><circle cx="16" cy="16" r="11"/><ellipse cx="16" cy="16" rx="5" ry="11"/><path d="M5 16h22"/></svg>
+        <h3>Get it in your tour</h3><p>We verify, license and host the footage inside your virtual tour.</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="light" id="coverage">
+  <div class="wrap">
+    <div class="ex-head">
+      <div class="reveal">
+        <span class="eyebrow">Coverage Explorer</span>
+        <h2 style="margin-bottom:0">Choose your area.</h2>
+      </div>
+      <p class="lead reveal">Pick a city, filter by status, then select an area to see what exists and what to do next.</p>
+    </div>
+
+    <div class="tabs" id="city-tabs" role="tablist" aria-label="Cities"></div>
+
+    <div class="ex-controls">
+      <div class="msel" id="msel">
+        <button type="button" class="msel-btn" id="msel-btn" aria-haspopup="true" aria-expanded="false"><span>All areas</span></button>
+        <div class="msel-panel" id="msel-panel" hidden>
+          <input type="search" id="msel-q" placeholder="Search areas" aria-label="Search areas">
+          <div class="msel-actions"><span class="muted">Select one or more</span><button type="button" id="msel-clear">Clear</button></div>
+          <ul class="msel-list" id="msel-list"></ul>
+        </div>
+      </div>
+      <div class="filters" role="group" aria-label="Filter by status" style="margin:0">
+        <button class="fchip" data-filter="all" aria-pressed="true">All</button>
+        <button class="fchip" data-filter="available" aria-pressed="false"><span class="dot s-available"></span>Available</button>
+        <button class="fchip" data-filter="partial" aria-pressed="false"><span class="dot s-partial"></span>Partial</button>
+        <button class="fchip" data-filter="none" aria-pressed="false"><span class="dot s-none"></span>None</button>
+      </div>
+      <div class="toggle" id="view-toggle" role="group" aria-label="View">
+        <button data-view="map" aria-pressed="true">Map</button>
+        <button data-view="list" aria-pressed="false">List</button>
+      </div>
+    </div>
+    <p class="summary" id="city-summary" aria-live="polite"></p>
+
+    <div class="ex-grid">
+      <div class="ex-main">
+        <div class="map-shell" id="map-shell">
+          <div id="map" aria-label="Coverage map"></div>
+          <div class="map-ui">
+            <button type="button" data-base="dark" aria-pressed="true">Dark</button>
+            <button type="button" data-base="sat" aria-pressed="false">Satellite</button>
+            <button type="button" id="reset-view">Reset view</button>
+          </div>
+          <div class="legend" aria-label="Legend">
+            <span><i class="dot s-available" style="margin:0"></i>Available</span>
+            <span><i class="dot s-partial" style="margin:0"></i>Partial / older</span>
+            <span><i class="dot s-none" style="margin:0"></i>No coverage</span>
+            <span><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="5.5" cy="5.5" r="2.6"/><circle cx="18.5" cy="5.5" r="2.6"/><circle cx="5.5" cy="18.5" r="2.6"/><circle cx="18.5" cy="18.5" r="2.6"/><path d="M7.4 7.4l3.2 3.2M16.6 7.4l-3.2 3.2M7.4 16.6l3.2-3.2M16.6 16.6l-3.2-3.2"/><rect x="9.6" y="9.6" width="4.8" height="4.8" rx="1.4"/></svg>Drone pilots available</span>
+          </div>
+        </div>
+        <div class="table-wrap" id="list-view">
+          <table class="areas">
+            <thead><tr><th>Area</th><th>Status</th><th>Latest shoot</th><th>Content</th><th>Pilots</th></tr></thead>
+            <tbody id="area-body"></tbody>
+          </table>
+        </div>
+      </div>
+      <aside class="preview" id="preview" aria-live="polite"></aside>
+    </div>
+  </div>
+</section>
+
+<dialog id="action-dialog" style="border:0;border-radius:10px;padding:34px;max-width:440px;background:var(--navy-950);color:var(--text-on-dark)">
+  <p id="dialog-body" style="margin-bottom:24px"></p>
+  <button class="pill" id="dialog-close">Got it</button>
+</dialog>
+
+<section class="dark alt" id="content">
+  <div class="wrap">
+    <span class="eyebrow">Content types</span>
+    <h2 class="reveal">Four ways to see a site.</h2>
+    <div class="photo-grid">
+      <figure class="ph reveal"><img src="assets/content-aerial.jpg" alt="Aerial photo placeholder" onerror="this.remove()"><figcaption>Aerial photos</figcaption></figure>
+      <figure class="ph reveal"><img src="assets/content-360.jpg" alt="360 panorama placeholder" onerror="this.remove()"><figcaption>360 panoramas</figcaption></figure>
+      <figure class="ph reveal"><img src="assets/content-video-poster.jpg" alt="Drone video placeholder" onerror="this.remove()"><figcaption>Drone video</figcaption></figure>
+      <figure class="ph reveal"><img src="assets/content-ortho.jpg" alt="Orthomosaic map placeholder" onerror="this.remove()"><figcaption>Orthomosaic / mapping</figcaption></figure>
+    </div>
+    <div class="viewer-wrap reveal">
+      <span class="eyebrow">Try it · drag to rotate</span>
+      <div id="pano" role="img" aria-label="Interactive 360 degree placeholder panorama"></div>
+      <p class="viewer-note">Placeholder panorama. Real 360s come from your virtual tour platform or a pilot's drone pano.</p>
+    </div>
+  </div>
+</section>
+
+<section class="light" id="two-ways">
+  <div class="wrap">
+    <span class="eyebrow">Two ways to get coverage</span>
+    <h2 class="reveal">Reuse it, or shoot it fresh.</h2>
+    <div class="two">
+      <div class="plan reveal">
+        <h3>Use existing content</h3>
+        <p class="muted">The platform obtains the footage from the pilot and hosts it in your tour.</p>
+        <ul>
+          <li><b>Speed</b>Days</li><li><b>Cost</b>Lower</li><li><b>Freshness</b>As of last shoot</li><li><b>Exclusivity</b>Non-exclusive licence</li>
+        </ul>
+        <a class="pill ghost" href="#coverage">Find existing coverage</a>
+      </div>
+      <div class="plan feat reveal">
+        <h3>Request a new shoot</h3>
+        <p>Submit location, deliverables, deadline and budget. We match or broadcast to pilots.</p>
+        <ul>
+          <li><b>Speed</b>Per your deadline</li><li><b>Cost</b>Quoted per job</li><li><b>Freshness</b>Today</li><li><b>Exclusivity</b>Available on request</li>
+        </ul>
+        <a class="pill" href="#coverage">Request a shoot</a>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="light" id="gap" style="padding-top:0">
+  <div class="wrap radial-grid">
+    <div class="radial reveal">
+      <svg viewBox="0 0 520 565" role="img" aria-label="Radial diagram: site at centre with rings at 10, 25 and 50 kilometres and pilots plotted">
+        <defs><radialGradient id="g" cx="50%" cy="50%" r="50%"><stop offset="0" stop-color="#2DD4E0" stop-opacity=".25"/><stop offset="1" stop-color="#2DD4E0" stop-opacity="0"/></radialGradient></defs>
+        <circle cx="260" cy="260" r="250" fill="#0B2545"/>
+        <circle cx="260" cy="260" r="250" fill="url(#g)"/>
+        <g fill="none" stroke="#2DD4E0" stroke-opacity=".5">
+          <circle cx="260" cy="260" r="80"/><circle cx="260" cy="260" r="160" stroke-dasharray="4 5"/><circle cx="260" cy="260" r="240" stroke-dasharray="2 6"/>
+        </g>
+        <g font-family="Inter,sans-serif" font-size="11" fill="#7CE8F0" letter-spacing="2">
+          <text x="268" y="176">10 KM</text><text x="268" y="96">25 KM</text><text x="268" y="26">50 KM</text>
+        </g>
+        <circle cx="260" cy="260" r="9" fill="#2DD4E0"/><circle cx="260" cy="260" r="18" fill="none" stroke="#fff" stroke-opacity=".7"/>
+        <text x="260" y="296" text-anchor="middle" font-family="Inter,sans-serif" font-size="11" fill="#fff" letter-spacing="2">YOUR SITE</text>
+        <g fill="#fff">
+          <circle cx="318" cy="222" r="5"/><circle cx="196" cy="300" r="5"/>
+          <circle cx="350" cy="340" r="5" fill="#7CE8F0"/><circle cx="150" cy="170" r="5" fill="#7CE8F0"/><circle cx="380" cy="150" r="5" fill="#7CE8F0"/>
+          <circle cx="440" cy="300" r="5" fill="#7F93AD"/><circle cx="90" cy="320" r="5" fill="#7F93AD"/><circle cx="300" cy="460" r="5" fill="#7F93AD"/>
+        </g>
+        <g font-family="Inter,sans-serif" font-size="12" fill="#0B2545">
+          <circle cx="70" cy="544" r="5" fill="#fff" stroke="#0B2545"/><text x="82" y="548">Within 10 km</text>
+          <circle cx="206" cy="544" r="5" fill="#7CE8F0" stroke="#0B2545"/><text x="218" y="548">10–25 km</text>
+          <circle cx="324" cy="544" r="5" fill="#7F93AD"/><text x="336" y="548">25–50 km</text>
+        </g>
+      </svg>
+    </div>
+    <div class="reveal">
+      <span class="eyebrow">No pilot in your area?</span>
+      <h2>We close the gap.</h2>
+      <ol class="ladder">
+        <li><div><b>Broadcast to nearby pilots</b>Within a set radius, with a response deadline.</div></li>
+        <li><div><b>Travel shoot</b>A pilot from outside the area accepts, with a travel allowance in the quote.</div></li>
+        <li><div><b>In-house guarantee</b>Our own or partner pilots guarantee delivery.</div></li>
+        <li><div><b>Local drone companies</b>Partners in cities with no individual pilots.</div></li>
+      </ol>
+      <p class="muted" style="font-size:13px;margin-top:10px">Nearby requests are batched into one trip to cut cost.</p>
+    </div>
+  </div>
+</section>
+
+<section class="dark" id="pilots">
+  <div class="wrap split" style="grid-template-columns:1fr 1fr">
+    <div class="reveal">
+      <span class="eyebrow">For drone pilots</span>
+      <h2>Your past shoots, earning again.</h2>
+      <p class="lead">List the areas you have already flown. No upload up front.</p>
+      <ul class="benefits">
+        <li>Monetise footage you already hold</li>
+        <li>Get matched to builder requests near you</li>
+        <li>Choose platform hosting or host it yourself</li>
+        <li>Clear licence terms through a signed NOC</li>
+      </ul>
+    </div>
+    <form class="card-form reveal" data-fake aria-label="Pilot registration teaser">
+      <div class="row2">
+        <div class="field"><label class="f" for="pn">Name</label><input id="pn" required></div>
+        <div class="field"><label class="f" for="pc">City</label><select id="pc" class="city-select" data-target="pa-box" required></select></div>
+      </div>
+      <div class="row2">
+        <div class="field"><label class="f" for="pd">Drone model</label><input id="pd"></div>
+        <div class="field"><label class="f" for="pl">DGCA licence no.</label><input id="pl"></div>
+      </div>
+      <div class="field"><label class="f">Service areas</label><div class="area-chips" id="pa-box"><small>Choose a city first</small></div></div>
+      <button class="pill" type="submit">Register</button>
+      <div class="success" role="status">Thanks! This is a prototype, nothing was submitted.</div>
+      <p class="fake-note"><a href="login.html" style="color:var(--aqua-300)">Or open the pilot dashboard demo →</a></p>
+    </form>
+  </div>
+</section>
+
+<section class="light" id="hosting">
+  <div class="wrap">
+    <span class="eyebrow">Hosting and NOC</span>
+    <h2 class="reveal">You choose where it lives.</h2>
+    <div class="host-grid">
+      <div class="host rec reveal">
+        <span class="badge">Recommended</span>
+        <h3>Platform-hosted</h3>
+        <p class="muted" style="margin-top:8px">We host the footage inside your virtual tour, with QA and processing included.</p>
+        <ol style="margin-top:20px"><li>Sign the Content Licence &amp; Consent Agreement</li><li>Share the footage with us</li><li>We process and host it in the tour</li></ol>
+        <a href="#" class="dl" data-noc>Download sample NOC (placeholder)</a>
+      </div>
+      <div class="host reveal">
+        <h3>Self-hosted</h3>
+        <p class="muted" style="margin-top:8px">Keep control. We guide you in three steps.</p>
+        <ol><li>Host the content on your own space</li><li>Give us the link or embed code</li><li>We show it inside the tour</li></ol>
+        <p class="muted" style="font-size:12.5px">Each coverage entry records that required airspace permissions were held (India Drone Rules 2021, Digital Sky zones).</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="dark alt" id="standards">
+  <div class="wrap">
+    <span class="eyebrow">Standards</span>
+    <h2 class="reveal">Specifications, not promises.</h2>
+    <div class="specs reveal">
+      <div class="spec"><span>Pilots</span><b>DGCA-certified</b></div>
+      <div class="spec"><span>Drones</span><b>UIN registered</b></div>
+      <div class="spec"><span>Airspace</span><b>Digital Sky checks</b></div>
+      <div class="spec"><span>Formats</span><b>JPG · MP4 · GeoTIFF</b></div>
+      <div class="spec"><span>Min. resolution</span><b>4K video · 20 MP</b></div>
+      <div class="spec"><span>Delivery</span><b>2–7 days</b></div>
+      <div class="spec"><span>Data ownership</span><b>Per signed licence</b></div>
+      <div class="spec"><span>Hosting</span><b>In your virtual tour</b></div>
+    </div>
+    <p class="fake-note">Specification values are illustrative for the prototype.</p>
+  </div>
+</section>
+
+<section class="dark" id="contact" style="padding-top:0">
+  <div class="wrap" style="max-width:760px">
+    <span class="eyebrow">Contact</span>
+    <h2>Start with an area.</h2>
+    <div class="tabs" role="tablist" style="border-color:rgba(124,232,240,.2)">
+      <button class="tab" role="tab" aria-selected="true" data-ctab="builder" style="color:#fff">Builder</button>
+      <button class="tab" role="tab" aria-selected="false" data-ctab="pilot" style="color:#fff">Pilot</button>
+    </div>
+    <form class="card-form" data-fake>
+      <div id="fields-builder">
+        <div class="row2"><div class="field"><label class="f" for="bn">Name</label><input id="bn" required></div><div class="field"><label class="f" for="be">Email</label><input id="be" type="email" required></div></div>
+        <div class="row2"><div class="field"><label class="f" for="bc">Company</label><input id="bc"></div><div class="field"><label class="f" for="ba">City</label><select id="ba" class="city-select" data-target="barea"></select></div></div>
+        <div class="field"><label class="f" for="barea">Area</label><select id="barea"><option value="">Select a city first</option></select></div>
+        <div class="field"><label class="f" for="bm">What do you need?</label><textarea id="bm" rows="3"></textarea></div>
+      </div>
+      <div id="fields-pilot" hidden>
+        <div class="row2"><div class="field"><label class="f" for="cn">Name</label><input id="cn"></div><div class="field"><label class="f" for="ce">Email</label><input id="ce" type="email"></div></div>
+        <div class="row2"><div class="field"><label class="f" for="cd">Drone model</label><input id="cd"></div><div class="field"><label class="f" for="cl">DGCA licence no.</label><input id="cl"></div></div>
+        <div class="field"><label class="f" for="ccity">City</label><select id="ccity" class="city-select" data-target="cs-box"></select></div>
+        <div class="field"><label class="f">Service areas</label><div class="area-chips" id="cs-box"><small>Choose a city first</small></div></div>
+      </div>
+      <label class="check"><input type="checkbox" required> I agree to be contacted about ZoneIQ. (Prototype: nothing is stored.)</label>
+      <button class="pill" type="submit">Send enquiry</button>
+      <div class="success" role="status">Thank you! This is a prototype, so nothing was sent.</div>
+    </form>
+  </div>
+</section>
+
+<footer>
+  <div class="wrap">
+    <div><a href="#top">ZoneIQ</a><a href="login.html">Log in</a><a href="#hosting">Hosting &amp; NOC</a></div>
+    <div>Prototype · all data fictional · AI-generated visuals are mood only, not real pilot data</div>
+  </div>
+</footer>
+
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script src="https://unpkg.com/leaflet.markercluster@1.5.3/dist/leaflet.markercluster.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/pannellum@2.5.6/build/pannellum.js"></script>
+<script src="data.js"></script>
+<script src="js/maps-config.js"></script>
+<script src="js/icons.js"></script>
+<script src="js/main.js"></script>
+<script src="js/hero-map.js"></script>
+<script src="js/explorer.js"></script>
+</body>
+</html>

@@ -1,0 +1,106 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ZoneIQ · Builder dashboard</title>
+<link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,400;0,500;1,400&family=Inter:wght@300;400;500&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+<link rel="stylesheet" href="https://unpkg.com/leaflet.markercluster@1.5.3/dist/MarkerCluster.css">
+<link rel="stylesheet" href="css/style.css"><link rel="stylesheet" href="css/dash.css">
+</head>
+<body class="dash">
+<aside class="side">
+  <a class="logo" href="index.html">Zone<b>IQ</b></a>
+  <a class="nav on" href="#search">Coverage search</a>
+  <a class="nav" href="#requests">My requests</a>
+  <a class="nav" href="#library">Delivered content</a>
+  <a class="nav" href="login.html">Switch role</a>
+  <div class="who"><b id="who-role">Builder (demo)</b>Skyline Estates (demo)</div>
+</aside>
+<main class="d">
+  <div class="d-head">
+    <div><span class="eyebrow" style="color:#0E8F9A">Builder</span><h1>Good morning, Skyline.</h1></div>
+    <button class="pill" data-open="req-drawer">New shoot request</button>
+  </div>
+
+  <div class="cards">
+    <div class="kpi"><span>Open requests</span><b id="k-open">0</b></div>
+    <div class="kpi"><span>Delivered</span><b id="k-del">0</b></div>
+    <div class="kpi"><span>Areas covered</span><b id="k-cov">0</b></div>
+    <div class="kpi"><span>Hosted in tours</span><b>3</b></div>
+  </div>
+
+  <section class="d-sec" id="search" style="padding:0">
+    <h2>Coverage search</h2><p>Pick a city, then an area on the map. Green is available, amber is older, grey has no coverage.</p>
+    <div class="field" style="max-width:240px"><label class="f" for="bcity" style="color:#5b7189">City</label><select id="bcity" style="background:#fff;color:var(--navy-900);border-color:rgba(11,37,69,.2)"></select></div>
+    <div class="two-col">
+      <div id="bmap" class="mini-map"></div>
+      <div class="panel" style="padding:24px" id="bsel" aria-live="polite"></div>
+    </div>
+  </section>
+
+  <section class="d-sec" id="requests" style="padding:0">
+    <h2>My requests</h2><p>New → Assigned → Shot → QA → Delivered</p>
+    <div class="panel"><table class="t"><thead><tr><th>ID</th><th>Area</th><th>Deliverables</th><th>Deadline</th><th>Budget</th><th>Status</th></tr></thead><tbody id="rq"></tbody></table></div>
+  </section>
+
+  <section class="d-sec" id="library" style="padding:0">
+    <h2>Delivered content</h2><p>Footage already live in your virtual tours.</p>
+    <div class="tile-lib" id="lib"></div>
+  </section>
+</main>
+
+<div class="scrim"></div>
+<aside class="drawer" id="req-drawer" aria-label="New shoot request">
+  <h2>Request a new shoot</h2>
+  <form data-fake="Request submitted (prototype, nothing sent)">
+    <div class="field"><label class="f" for="rl">Location</label><input id="rl" placeholder="City, area or pin" required></div>
+    <div class="field"><label class="f">Deliverables</label>
+      <div class="pick"><label><input type="checkbox" checked> Photos</label><label><input type="checkbox"> Video</label><label><input type="checkbox"> 360</label><label><input type="checkbox"> Ortho</label></div></div>
+    <div class="row2"><div class="field"><label class="f" for="rd">Deadline</label><input id="rd" type="date"></div><div class="field"><label class="f" for="rb">Budget (₹)</label><input id="rb" type="number" placeholder="20000"></div></div>
+    <div class="field"><label class="f" for="rn">Notes</label><textarea id="rn" rows="3"></textarea></div>
+    <button class="pill" type="submit">Submit request</button> <button class="btn" type="button" data-close>Cancel</button>
+  </form>
+</aside>
+
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script src="https://unpkg.com/leaflet.markercluster@1.5.3/dist/leaflet.markercluster.js"></script>
+<script src="data.js"></script><script src="js/dash.js"></script><script src="js/icons.js"></script>
+<script>
+const D = ZONEIQ, mine = D.requests.filter(r => r.builder.startsWith("Skyline"));
+$("#k-open").textContent = mine.filter(r => r.status !== "Delivered").length;
+$("#k-del").textContent = mine.filter(r => r.status === "Delivered").length;
+$("#k-cov").textContent = D.areas.filter(a => a.status === "available").length;
+$("#rq").innerHTML = mine.map(r => `<tr><td>${r.id}</td><td>${r.area}, ${r.city}</td><td>${r.deliverables}</td><td>${r.deadline}</td><td>${fmtINR(r.budget)}</td><td><span class="st st-${r.status}">${r.status}</span></td></tr>`).join("");
+const lib = [["Kokapet","Aerial + video"],["Tellapur","Drone video"],["Financial District","360 panorama"]];
+$("#lib").innerHTML = lib.map(l => `<div class="tile"><div class="th"></div><div class="b"><b>${l[0]}</b>${l[1]}<br><span class="hosted">Hosted in virtual tour ✓</span></div></div>`).join("");
+
+const COL = {available:"#34D399", partial:"#F5B84B", none:"#7C8CA3"};
+const map = L.map("bmap", {scrollWheelZoom:false}).setView(D.cityCenters.Hyderabad, 10);
+L.tileLayer("https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png", {attribution:"© OpenStreetMap © CARTO"}).addTo(map);
+const grp = L.markerClusterGroup({showCoverageOnHover:false, maxClusterRadius:40, iconCreateFunction:c => L.divIcon({html:`<div class="zc"><span>${c.getChildCount()}</span></div>`,className:"zc-wrap",iconSize:[44,44]})}).addTo(map);
+function show(a) {
+  const btns = a.status === "none"
+    ? `<button class="btn pri" data-open="req-drawer">Request new shoot</button>`
+    : `<button class="btn pri" id="use">Use existing</button><button class="btn" data-open="req-drawer">Reshoot</button>`;
+  $("#bsel").innerHTML = `<span class="eyebrow" style="color:#0E8F9A">${a.city}</span><h3 style="font-size:34px;color:var(--navy-900)">${a.area}</h3>
+   <p style="margin:8px 0 14px"><span class="st"><span class="dot s-${a.status}" style="margin:0"></span>${D.statusLabel[a.status]}</span></p>
+   <p style="font-size:13px;margin-bottom:6px">Content: ${a.types.join(", ") || "none yet"}</p>
+   <p style="font-size:13px;margin-bottom:16px">Pilots nearby: ${a.pilotsNearby} · ${a.demandCount} builders asked for this area</p>${btns}`;
+  const u = $("#use"); if (u) u.onclick = () => toast("Use-existing request sent. Will be hosted in your virtual tour ✓");
+}
+function loadCity(c) {
+  grp.clearLayers();
+  const list = D.areas.filter(a => a.city === c);
+  list.forEach(a => {
+    grp.addLayer(L.marker([a.lat,a.lng], {icon: zqIcon(a)}).bindTooltip(a.area+" · "+D.statusLabel[a.status]+(a.pilotsNearby ? " · "+a.pilotsNearby+" pilots available" : "")).on("click", () => show(a)));
+  });
+  map.flyToBounds(L.latLngBounds(list.map(a => [a.lat,a.lng])), {padding:[40,40], maxZoom:12, duration:1});
+  show(list[0]);
+}
+$("#bcity").innerHTML = D.cities.map(c => `<option>${c}</option>`).join("");
+$("#bcity").addEventListener("change", e => loadCity(e.target.value));
+loadCity("Hyderabad");
+</script>
+</body>
+</html>

@@ -1,0 +1,82 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ZoneIQ · Admin</title>
+<link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,400;0,500;1,400&family=Inter:wght@300;400;500&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="css/style.css"><link rel="stylesheet" href="css/dash.css">
+</head>
+<body class="dash">
+<aside class="side">
+  <a class="logo" href="index.html">Zone<b>IQ</b></a>
+  <a class="nav on" href="#pilots">Pilot approvals</a>
+  <a class="nav" href="#coverage">Coverage review</a>
+  <a class="nav" href="#board">Request board</a>
+  <a class="nav" href="#demand">Demand heatmap</a>
+  <a class="nav" href="login.html">Switch role</a>
+  <div class="who"><b id="who-role">Admin (demo)</b>Platform operator</div>
+</aside>
+<main class="d">
+  <div class="d-head"><div><span class="eyebrow" style="color:#0E8F9A">Admin</span><h1>Operations</h1></div></div>
+  <div class="cards">
+    <div class="kpi"><span>Pending pilots</span><b id="k1">0</b></div>
+    <div class="kpi"><span>Coverage to review</span><b>4</b></div>
+    <div class="kpi"><span>Open requests</span><b id="k3">0</b></div>
+    <div class="kpi"><span>In QA</span><b id="k4">0</b></div>
+  </div>
+
+  <section class="d-sec" id="pilots" style="padding:0"><h2>Pilot approval queue</h2><p>Verify DGCA licence and drone UIN, then approve.</p>
+    <div class="panel"><table class="t"><thead><tr><th>Pilot</th><th>City</th><th>Drone</th><th>DGCA / UIN</th><th>Status</th><th></th></tr></thead><tbody id="pq"></tbody></table></div></section>
+
+  <section class="d-sec" id="coverage" style="padding:0"><h2>Coverage review queue</h2><p>Check airspace permissions and hosting preference before listing.</p>
+    <div class="panel"><table class="t"><thead><tr><th>Area</th><th>Pilot</th><th>Shot</th><th>Types</th><th>Airspace</th><th></th></tr></thead><tbody id="cq"></tbody></table></div></section>
+
+  <section class="d-sec" id="board" style="padding:0"><h2>Request board</h2><p>Assign to a pilot, broadcast within a radius, or hand to the in-house team.</p>
+    <div class="panel"><table class="t"><thead><tr><th>ID</th><th>Builder</th><th>Area</th><th>Deliver</th><th>Budget</th><th>Status</th><th></th></tr></thead><tbody id="rb"></tbody></table></div></section>
+
+  <section class="d-sec" id="demand" style="padding:0"><h2>Demand heatmap</h2><p>Builder requests by area. Darker means more demand.</p><div class="heat" id="heat"></div></section>
+</main>
+
+<div class="scrim"></div>
+<aside class="drawer" id="assign" aria-label="Assign request">
+  <h2>Assign request</h2><p id="as-title" class="muted" style="margin-bottom:16px;font-size:13px"></p>
+  <form data-fake="Assignment saved (prototype)">
+    <div class="field"><label class="f">Method</label>
+      <div class="pick"><label><input type="radio" name="m" checked> Match pilot</label><label><input type="radio" name="m"> Broadcast</label></div></div>
+    <div class="field"><label class="f" for="pl">Pilot</label><select id="pl"></select></div>
+    <div class="field"><label class="f" for="rad">Broadcast radius</label><select id="rad"><option>10 km</option><option selected>25 km</option><option>50 km</option></select></div>
+    <div class="field"><label class="f" for="tr">Travel allowance (₹)</label><input id="tr" type="number" placeholder="0"></div>
+    <button class="pill" type="submit">Confirm</button> <button class="btn" type="button" data-close>Cancel</button>
+    <hr style="margin:24px 0;border:0;border-top:1px solid rgba(11,37,69,.12)">
+    <button class="btn warn" type="button" id="inhouse">No pilot available, assign to in-house team</button>
+  </form>
+</aside>
+
+<script src="data.js"></script><script src="js/dash.js"></script>
+<script>
+const D = ZONEIQ;
+const pend = D.pilots.filter(p => p.status === "pending");
+$("#k1").textContent = pend.length;
+$("#k3").textContent = D.requests.filter(r => !["Delivered"].includes(r.status)).length;
+$("#k4").textContent = D.requests.filter(r => r.status === "QA").length;
+$("#pq").innerHTML = D.pilots.map(p => `<tr><td>${p.name}</td><td>${p.city}</td><td>${p.drone}</td><td>${p.dgca}<br><small class="muted">${p.uin}</small></td><td><span class="st st-${p.status}">${p.status}</span></td>
+ <td>${p.status === "pending" ? `<button class="btn pri" data-a="ok">Approve</button><button class="btn no" data-a="no">Reject</button>` : ""}</td></tr>`).join("");
+const cov = [["Kokapet, Hyderabad","P1","2026-08-27","Photos, Video","Green zone ✓"],["Narsingi, Hyderabad","P2","2025-11-04","Photos","Yellow zone, permission on file ✓"],["Navalur, Chennai","P5","2026-08-08","Photos, Ortho","Green zone ✓"],["Saravanampatti, Coimbatore","P7","2026-10-05","Photos, Video, 360","Green zone ✓"]];
+$("#cq").innerHTML = cov.map(c => `<tr><td>${c[0]}</td><td>${c[1]}</td><td>${c[2]}</td><td>${c[3]}</td><td>${c[4]}</td><td><button class="btn pri" data-a="cov">Approve</button><button class="btn" data-a="hold">Request info</button></td></tr>`).join("");
+$("#rb").innerHTML = D.requests.map(r => `<tr><td>${r.id}</td><td>${r.builder}</td><td>${r.area}, ${r.city}</td><td>${r.deliverables}</td><td>${fmtINR(r.budget)}</td><td><span class="st st-${r.status}">${r.status}</span></td>
+ <td>${r.status === "New" ? `<button class="btn pri" data-as="${r.id}">Assign / broadcast</button>` : r.status === "QA" ? `<button class="btn" data-a="host">Host in tour</button>` : ""}</td></tr>`).join("");
+const max = Math.max(...D.areas.map(a => a.demandCount));
+$("#heat").innerHTML = [...D.areas].sort((a,b) => b.demandCount - a.demandCount).slice(0, 15).map(a =>
+  `<div style="background:rgba(19,49,92,${.35 + .65 * a.demandCount / max})"><span>${a.area}</span><b>${a.demandCount}</b><small>${a.city}</small></div>`).join("");
+let cur = null;
+document.addEventListener("click", e => {
+  const a = e.target.closest("[data-a]");
+  if (a) { const m = {ok:"Pilot approved",no:"Pilot rejected",cov:"Coverage approved and listed",hold:"Info requested from pilot",host:"Hosted in virtual tour ✓"}[a.dataset.a]; toast(m + " (prototype)"); a.closest("td").innerHTML = "<small class='muted'>Done</small>"; }
+  const s = e.target.closest("[data-as]");
+  if (s) { cur = s; const r = D.requests.find(x => x.id === s.dataset.as); $("#as-title").textContent = `${r.id} · ${r.area}, ${r.city}`;
+    $("#pl").innerHTML = D.pilots.filter(p => p.status === "approved").map(p => `<option>${p.name} · ${p.city}</option>`).join(""); openDrawer("assign"); }
+  if (e.target.id === "inhouse") { closeDrawers(); toast("Assigned to in-house team (prototype)"); if (cur) cur.closest("td").innerHTML = "<small class='muted'>In-house</small>"; }
+});
+</script>
+</body>
+</html>

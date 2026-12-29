@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ZoneIQ · Log in</title>
+<link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,400;0,500;1,400&family=Inter:wght@300;400;500&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="css/style.css"><link rel="stylesheet" href="css/dash.css">
+</head>
+<body class="login">
+<div class="login-box">
+  <a class="logo" href="index.html">Zone<b>IQ</b></a>
+  <h1>Welcome back.</h1>
+  <p class="lead" style="color:var(--text-on-dark)">Choose a role, then enter any email and password to explore the demo.</p>
+  <div class="roles" role="group" aria-label="Choose role">
+    <button class="role" type="button" data-role="Builder" data-to="builder.html" aria-pressed="true"><b>Builder</b><span>Search coverage, request shoots, track delivery.</span></button>
+    <button class="role" type="button" data-role="Admin" data-to="admin.html" aria-pressed="false"><b>Admin</b><span>Approve pilots, run the request board, host content.</span></button>
+    <button class="role" type="button" data-role="Drone Pilot" data-to="pilot.html" aria-pressed="false"><b>Drone Pilot</b><span>List coverage, accept requests, choose hosting.</span></button>
+  </div>
+  <form class="login-form" id="lf">
+    <div class="field"><label class="f" for="em">Email</label><input id="em" type="email" required placeholder="anyone@example.com"></div>
+    <div class="field"><label class="f" for="pw">Password</label><input id="pw" type="password" required placeholder="anything"></div>
+    <button class="pill" type="submit">Continue as <span id="rn">Builder</span></button>
+    <p class="fakebanner">Fake authentication for the prototype. Nothing is checked or stored.</p>
+  </form>
+</div>
+<script>
+let role = {n:"Builder", to:"builder.html"};
+document.querySelectorAll(".role").forEach(b => b.addEventListener("click", () => {
+  document.querySelectorAll(".role").forEach(x => x.setAttribute("aria-pressed", x === b));
+  role = {n:b.dataset.role, to:b.dataset.to}; document.getElementById("rn").textContent = role.n;
+}));
+document.getElementById("lf").addEventListener("submit", e => {
+  e.preventDefault();
+  try { sessionStorage.setItem("zoneiq-role", role.n); } catch(_) {}
+  location.href = role.to;
+});
+</script>
+</body>
+</html>
