@@ -24,14 +24,7 @@
     v.addEventListener("error", () => v.remove());
   }
 
-  // hero stats from data
   const D = (typeof ZONEIQ !== "undefined") ? ZONEIQ : null;
-  if (D) {
-    const set = (id, val) => { const el = document.getElementById(id); if (el) el.textContent = val; };
-    set("stat-pilots", D.pilots.filter(p => p.status === "approved").length * 6 + "+");
-    set("stat-cities", D.cities.length);
-    set("stat-acres", "12,400+");
-  }
 
   // city -> area selectors (contact form, pilot teaser)
   if (D) {
@@ -63,18 +56,27 @@
     ctabs.forEach(x => x.setAttribute("aria-selected", x === t));
     const b = t.dataset.ctab === "builder";
     builderFields.hidden = !b; pilotFields.hidden = b;
+    ["bn", "be"].forEach(id => document.getElementById(id).required = b);
+    ["cn", "ce"].forEach(id => document.getElementById(id).required = !b);
   }));
 
-  // fake form submits
-  document.querySelectorAll("form[data-fake]").forEach(f => f.addEventListener("submit", e => {
+  // enquiry forms: saved for the SPIM team
+  const val = id => (document.getElementById(id) || {}).value || "";
+  document.querySelectorAll("form[data-lead]").forEach(f => f.addEventListener("submit", async e => {
     e.preventDefault();
-    const s = f.querySelector(".success"); if (s) s.style.display = "block";
-    f.querySelectorAll("button[type=submit]").forEach(b => b.disabled = true);
-  }));
-
-  // NOC placeholder
-  document.querySelectorAll("[data-noc]").forEach(a => a.addEventListener("click", e => {
-    e.preventDefault();
-    alert("Placeholder: a lawyer-reviewed Content Licence & Consent Agreement will be linked here.");
+    const btn = f.querySelector("button[type=submit]"), out = f.querySelector(".success");
+    const ticked = () => [...f.querySelectorAll(".area-chips input:checked")].map(i => i.value).join(", ");
+    const tab = f.dataset.lead === "pilot" ? "teaser" : (builderFields.hidden ? "pilot" : "builder");
+    const body = tab === "teaser" ? { kind: "pilot", name: val("pn"), contact: val("pm"), details: [val("pc"), ticked(), val("pd"), val("pl")] }
+      : tab === "pilot" ? { kind: "pilot", name: val("cn"), contact: val("ce"), details: [val("ccity"), ticked(), val("cd"), val("cl")] }
+      : { kind: "builder", name: val("bn"), contact: val("be"), details: [val("bc"), val("ba"), val("barea"), val("bm")] };
+    body.details = body.details.filter(Boolean).join(" · ").slice(0, 1000); body.consent = true;
+    btn.disabled = true; out.style.display = "block";
+    try {
+      const res = await fetch("/api/leads", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.error || "Could not send. Please try again.");
+      out.textContent = "Thank you. We have your details and will be in touch.";
+    } catch (x) { btn.disabled = false; out.textContent = x.message; }
   }));
 })();

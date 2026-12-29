@@ -56,7 +56,7 @@
     if (!a) { preview.innerHTML = `<div class="pv-body"><span class="eyebrow">Choose an area</span><h3>Select a hotspot or a row</h3></div>`; return; }
     let actions, callout = "";
     if (a.status === "available") {
-      actions = `<button class="pill" data-act="sample">View sample</button><button class="pill ghost" data-act="use">Use existing</button>`;
+      actions = `<button class="pill" data-act="use">Use existing</button>`;
     } else if (a.status === "partial") {
       actions = `<button class="pill" data-act="use">Use existing</button><button class="pill ghost" data-act="new">Reshoot</button>`;
       callout = `<div class="callout">Older footage on file. Reuse it or ask for a fresh shoot.</div>`;
@@ -218,13 +218,8 @@
   const dialog = $("#action-dialog");
   preview.addEventListener("click", e => {
     const b = e.target.closest("[data-act]"); if (!b || !state.selected) return;
-    const a = state.selected, act = b.dataset.act;
-    const msg = {
-      sample: `Sample preview for <b>${a.area}</b> would open here (placeholder).`,
-      use: `Request to use existing coverage for <b>${a.area}</b> sent. The platform obtains the footage from the pilot and hosts it in your virtual tour.<br><br><b>Hosted in virtual tour ✓</b> (visual state only)`,
-      new: `New shoot request for <b>${a.area}</b> drafted: location, deliverables, deadline and budget. The platform broadcasts to pilots within the radius first. (Prototype: nothing is sent.)`
-    }[act];
-    $("#dialog-body").innerHTML = msg;
+    const a = state.selected;
+    $("#dialog-body").innerHTML = `This is sample data, so nothing has been sent. To request coverage for <b>${a.area}</b>, <a href="login.html" style="color:var(--aqua-300)">log in as a builder</a>, or <a href="#contact" style="color:var(--aqua-300)" onclick="this.closest('dialog').close()">send us an enquiry</a>.`;
     dialog.showModal();
   });
   $("#dialog-close").addEventListener("click", () => dialog.close());

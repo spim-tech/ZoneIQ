@@ -38,9 +38,9 @@
     const cap = document.getElementById("hero-cap"); if (!cap) return;
     const l = list(), pilots = D.pilots.filter(p => p.city === city && p.status === "approved").length;
     const withPilots = l.filter(a => a.pilotsNearby > 0).length, withData = l.filter(a => a.status !== "none").length;
-    cap.innerHTML = `<span class="eyebrow" style="margin-bottom:2px">Live availability</span>
+    cap.innerHTML = `<span class="eyebrow" style="margin-bottom:2px">Sample availability</span>
       <div class="hero-cities" role="group" aria-label="Choose city">${D.cities.map(c => `<button type="button" data-hc="${c}" aria-pressed="${c === city}">${c}</button>`).join("")}</div>
-      <b>${pilots}</b> verified pilots · <b>${withPilots}</b> areas with pilots · <b>${withData}</b> with footage
+      <b>${pilots}</b> sample pilots · <b>${withPilots}</b> areas with pilots · <b>${withData}</b> with footage
       <div class="hero-key"><span>${ZQ_DRONE}Pilots available</span><span><i class="dot s-available" style="margin:0"></i>Available</span><span><i class="dot s-partial" style="margin:0"></i>Partial</span><span><i class="dot s-none" style="margin:0"></i>None</span></div>
       <small>Illustrative prototype data</small>`;
   }

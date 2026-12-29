@@ -4,7 +4,6 @@
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>ZoneIQ · Pilot dashboard</title>
 <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,400;0,500;1,400&family=Inter:wght@300;400;500&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
 <link rel="stylesheet" href="css/style.css"><link rel="stylesheet" href="css/dash.css">
 </head>
 <body class="dash">
@@ -20,53 +19,34 @@
 </aside>
 <main class="d">
   <div class="d-head"><div><span class="eyebrow" style="color:#0E8F9A">Drone pilot</span><h1>Your coverage.</h1></div>
-    <button class="pill" data-open="cov-drawer">Add coverage</button></div>
+    <a class="pill" href="coverage.html">Add coverage</a></div>
 
-  <div class="two-col d-sec" id="profile">
-    <div class="panel" style="padding:24px"><span class="eyebrow" style="color:#0E8F9A">Flying papers</span><div id="papers" style="font-size:13px;margin-top:8px">Checking…</div></div>
-    <div class="panel" style="padding:24px"><span class="eyebrow" style="color:#0E8F9A">Hosting preference</span>
-      <div class="pick" style="margin-top:8px"><label><input type="radio" name="h" checked> Platform-hosted (recommended)</label><label><input type="radio" name="h" id="selfh"> Self-hosted</label></div>
-      <p id="selfguide" style="font-size:13px;margin-top:14px;display:none"><b>Self-host in 3 steps:</b> 1) host the content, 2) share the link or embed code, 3) we show it in the tour.</p></div>
-  </div>
+  <section class="d-sec" id="profile" style="padding:0"><div class="panel" style="padding:24px"><span class="eyebrow" style="color:#0E8F9A">Flying papers</span><div id="papers" style="font-size:13px;margin-top:8px">Checking…</div></div></section>
 
-  <section class="d-sec" id="svc" style="padding:0"><h2>Service areas</h2><p>Where you can shoot. Pick a city, then tick your areas.</p>
-    <div class="panel" style="padding:24px"><div class="field" style="max-width:240px"><label class="f" for="sc" style="color:#5b7189">City</label><select id="sc" style="background:#f6fafd;color:var(--navy-900);border-color:rgba(11,37,69,.2)"></select></div><div class="pick" id="sa"></div></div></section>
-
-  <section class="d-sec" id="mycov" style="padding:0"><h2>My coverage</h2><p>Areas you have already shot. No upload needed up front.</p>
-    <div class="panel"><table class="t"><thead><tr><th>Area</th><th>Shot</th><th>Types</th><th>Hosting</th><th>Status</th></tr></thead><tbody id="cv"></tbody></table></div></section>
+  <section class="d-sec" id="mycov" style="padding:0"><h2>My coverage</h2><p>Shoots you have added on the coverage map.</p>
+    <div class="panel"><table class="t"><thead><tr><th>Road or site</th><th>City</th><th>Shot on</th><th>Status</th></tr></thead><tbody id="cv"></tbody></table></div></section>
 
   <section class="d-sec" id="incoming" style="padding:0"><h2>My jobs</h2><p>Jobs SPIM has sent you. Accept, shoot, then mark as shot.</p>
     <div class="panel"><table class="t"><thead><tr><th>ID</th><th>Area</th><th>Deliver</th><th>Deadline</th><th>You get</th><th>Status</th><th></th></tr></thead><tbody id="in"></tbody></table></div></section>
 
-  <section class="d-sec" id="earn" style="padding:0"><h2>Earnings</h2><p>Placeholder. Payouts are out of scope for this prototype.</p>
-    <div class="cards"><div class="kpi"><span>This month</span><b>₹ —</b></div><div class="kpi"><span>Pending payout</span><b>₹ —</b></div><div class="kpi"><span>Licences active</span><b>6</b></div></div></section>
+  <section class="d-sec" id="earn" style="padding:0"><h2>Earnings</h2><p>From your job fees. Payments are not tracked here yet.</p>
+    <div class="cards"><div class="kpi"><span>Delivered jobs</span><b id="e-done">—</b></div><div class="kpi"><span>Jobs in progress</span><b id="e-open">—</b></div></div></section>
 </main>
 
 <div class="scrim"></div>
-<aside class="drawer" id="cov-drawer" aria-label="Add coverage">
-  <h2>Add coverage</h2>
-  <form data-fake="Coverage submitted for review (prototype)">
-    <div class="field"><label class="f">Pin the area (click map)</label><div id="pmap" class="mini-map" style="height:220px"></div><small id="pin" class="muted">No pin yet</small></div>
-    <div class="row2"><div class="field"><label class="f" for="sd">Shoot date</label><input id="sd" type="date" required></div><div class="field"><label class="f" for="rs">Resolution</label><select id="rs"><option>4K video / 20 MP</option><option>5.4K</option><option>Other</option></select></div></div>
-    <div class="field"><label class="f">Content types</label><div class="pick"><label><input type="checkbox" checked> Photos</label><label><input type="checkbox"> Video</label><label><input type="checkbox"> 360</label><label><input type="checkbox"> Ortho</label></div></div>
-    <div class="field"><label class="f" for="ho">Hosting</label><select id="ho"><option>Platform-hosted</option><option>Self-hosted</option></select></div>
-    <label class="check" style="color:var(--navy-900)"><input type="checkbox" required> I held the required airspace permissions (Drone Rules 2021 / Digital Sky).</label>
-    <label class="check" style="color:var(--navy-900)"><input type="checkbox" required> I agree to the Content Licence &amp; Consent Agreement (NOC).</label>
-    <button class="pill" type="submit">Submit</button> <button class="btn" type="button" data-close>Cancel</button>
-  </form>
-</aside>
 
-<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
-<script src="data.js"></script><script src="js/dash.js"></script><script src="js/store.js"></script>
+<script src="js/dash.js"></script><script src="js/store.js"></script>
 <script>
-const D = ZONEIQ;
-$("#sc").innerHTML = D.cities.map(c => `<option>${c}</option>`).join("");
-const fillSA = () => { const mine = new Set(["HITEC City","Gachibowli","Kokapet","Financial District"]); $("#sa").innerHTML = D.areas.filter(a => a.city === $("#sc").value).map(a => `<label><input type="checkbox" ${mine.has(a.area) ? "checked" : ""}> ${a.area}</label>`).join(""); };
-$("#sc").addEventListener("change", fillSA); fillSA();
-const mine = D.areas.filter(a => a.city === "Hyderabad" && a.status !== "none").slice(0, 5);
-$("#cv").innerHTML = mine.map((a, i) => `<tr><td>${a.area}</td><td>${a.lastShot}</td><td>${a.types.join(", ")}</td><td>${a.hosting === "Self" ? "Self-hosted" : "Platform"}</td><td><span class="st st-${i % 4 === 3 ? "pending" : "approved"}">${i % 4 === 3 ? "in review" : "listed"}</span></td></tr>`).join("");
 async function render() {
   const jobs = await api("requests");
+  const sum = f => fmtINR(jobs.filter(f).reduce((t, r) => t + (r.fee || 0), 0));
+  $("#e-done").textContent = sum(r => r.status === "Delivered");
+  $("#e-open").textContent = sum(r => r.status === "Accepted" || r.status === "Shot");
+  api("places").then(places => {
+    // the server sends a pilot name only on your own shoots
+    const own = places.flatMap(p => p.captures.filter(c => c.pilot_name !== undefined).map(c => ({ ...c, place: p })));
+    $("#cv").innerHTML = own.length ? own.map(c => `<tr><td>${esc(c.place.name)}</td><td>${esc(c.place.city)}</td><td>${esc(c.date)}</td><td><span class="st st-${c.status}">${c.status === "approved" ? "approved" : "waiting for SPIM"}</span></td></tr>`).join("") : `<tr><td colspan="4" class="muted">No shoots yet.</td></tr>`;
+  }).catch(() => { $("#cv").innerHTML = `<tr><td colspan="4" class="muted">Could not load your shoots.</td></tr>`; });
   $("#in").innerHTML = jobs.length ? jobs.map(r => `<tr><td>R-${r.id}</td><td>${esc(r.area)}</td><td>${esc(r.deliverables)}</td><td>${esc(r.deadline) || "—"}</td><td>${r.fee != null ? fmtINR(r.fee) : "—"}</td><td><span class="st st-${r.status}">${r.status}</span></td><td>${
     r.status === "Assigned" ? `<button class="btn pri" data-r="accept" data-id="${r.id}">Accept</button><button class="btn no" data-r="decline" data-id="${r.id}">Decline</button>`
     : r.status === "Accepted" ? `<button class="btn pri" data-r="shot" data-id="${r.id}">Mark as shot</button>` : ""}</td></tr>`).join("")
@@ -82,12 +62,6 @@ start("pilot", me => { showPapers(me.compliance); return render(); });
 document.addEventListener("click", e => { const b = e.target.closest("[data-r]"); if (!b) return;
   act(async () => { await api(`requests/${b.dataset.id}/${b.dataset.r}`, {}); return { accept: "Job accepted", decline: "Job declined", shot: "Sent to SPIM for checking" }[b.dataset.r]; }, render);
 });
-document.querySelectorAll("input[name=h]").forEach(r => r.addEventListener("change", () => $("#selfguide").style.display = $("#selfh").checked ? "block" : "none"));
-let pm, pk;
-$$("[data-open=cov-drawer]").forEach(b => b.addEventListener("click", () => setTimeout(() => {
-  if (!pm) { pm = L.map("pmap").setView([17.42, 78.38], 10); L.tileLayer("https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png").addTo(pm);
-    pm.on("click", e => { if (pk) pk.remove(); pk = L.circleMarker(e.latlng, {radius:10,color:"#fff",fillColor:"#2DD4E0",fillOpacity:1}).addTo(pm); $("#pin").textContent = e.latlng.lat.toFixed(4) + ", " + e.latlng.lng.toFixed(4); }); }
-  pm.invalidateSize(); }, 400)));
 </script>
 </body>
 </html>

@@ -12,7 +12,8 @@
   <a class="nav on" href="#board">Request board</a>
   <a class="nav" href="#papers">Pilot papers</a>
   <a class="nav" href="#shoots">Shoots to approve</a>
-  <a class="nav" href="#demand">Demand heatmap</a>
+  <a class="nav" href="#demand">Demand</a>
+  <a class="nav" href="#leads">Enquiries</a>
   <a class="nav" href="#accounts">Accounts</a>
   <a class="nav" href="coverage.html">Coverage map</a>
   <a class="nav" href="login.html">Switch role</a>
@@ -44,7 +45,10 @@
   <section class="d-sec" id="shoots" style="padding:0"><h2>Shoots to approve</h2><p>Builders see a shoot on the coverage map only after you approve it.</p>
     <div class="panel"><table class="t"><thead><tr><th>Place</th><th>Shot on</th><th>Pilot</th><th>Note</th><th></th></tr></thead><tbody id="sq"></tbody></table></div></section>
 
-  <section class="d-sec" id="demand" style="padding:0"><h2>Demand heatmap</h2><p>Builder requests by area. Darker means more demand.</p><div class="heat" id="heat"></div></section>
+  <section class="d-sec" id="demand" style="padding:0"><h2>Demand</h2><p>Real builder requests by area.</p><div class="heat" id="heat"></div></section>
+
+  <section class="d-sec" id="leads" style="padding:0"><h2>Enquiries</h2><p>Sent from the public website. Delete them when no longer needed.</p>
+    <div class="panel"><table class="t"><thead><tr><th>Date</th><th>Type</th><th>Name</th><th>Contact</th><th>Details</th><th></th></tr></thead><tbody id="ld"></tbody></table></div></section>
 
   <section class="d-sec" id="accounts" style="padding:0"><h2>Accounts</h2><p>Create a login for a builder, pilot or team member. Share the password with them privately.</p>
     <form class="panel" id="user-form" style="padding:24px;max-width:420px">
@@ -81,8 +85,10 @@ function action(r) {
   return `<small class="muted">${esc(r.pilot || { any: "Open to city pilots", house: "In-house team", existing: "Existing tour" }[r.assign] || "")}</small>`;
 }
 async function render() {
+  drawLeads().catch(() => {});
   [list, pilots] = await Promise.all([api("requests"), api("pilots")]);
   renderPapers(); await renderShoots();
+  drawDemand();
   $("#k1").textContent = pilots.length;
   $("#k3").textContent = list.filter(r => r.status !== "Delivered").length;
   $("#k4").textContent = list.filter(r => r.status === "Shot").length;
@@ -111,9 +117,16 @@ $("#comp-form").addEventListener("submit", e => {
   act(async () => { await api(`pilots/${$("#cp").value}/compliance`, { cert_no: $("#cn").value, cert_expiry: $("#ce").value, uin: $("#cu").value, insurance_expiry: $("#ci").value }); return "Papers saved"; }, render);
 });
 start("admin", render);
-const max = Math.max(...D.areas.map(a => a.demandCount));
-$("#heat").innerHTML = [...D.areas].sort((a,b) => b.demandCount - a.demandCount).slice(0, 15).map(a =>
-  `<div style="background:rgba(19,49,92,${.35 + .65 * a.demandCount / max})"><span>${a.area}</span><b>${a.demandCount}</b><small>${a.city}</small></div>`).join("");
+function drawDemand() {
+  const n = {}; list.forEach(r => { const k = r.area + "|" + r.city; n[k] = (n[k] || 0) + 1; });
+  const top = Object.entries(n).sort((a, b) => b[1] - a[1]).slice(0, 15), max = top.length ? top[0][1] : 1;
+  $("#heat").innerHTML = top.length ? top.map(([k, c]) => { const [area, city] = k.split("|"); return `<div style="background:rgba(19,49,92,${.35 + .65 * c / max})"><span>${esc(area)}</span><b>${c}</b><small>${esc(city)}</small></div>`; }).join("") : `<p class="muted">No requests yet.</p>`;
+}
+async function drawLeads() {
+  const l = await api("leads");
+  $("#ld").innerHTML = l.length ? l.map(x => `<tr><td>${esc(x.created)}</td><td>${esc(x.kind)}</td><td>${esc(x.name)}</td><td>${esc(x.contact)}</td><td>${esc(x.details)}</td><td><button class="btn no" data-lead-del="${x.id}">Delete</button></td></tr>`).join("") : `<tr><td colspan="6" class="muted">No enquiries yet.</td></tr>`;
+}
+document.addEventListener("click", e => { const d = e.target.closest("[data-lead-del]"); if (d && confirm("Delete this enquiry?")) act(async () => { await api(`leads/${d.dataset.leadDel}/delete`, {}); return "Deleted"; }, render); });
 let cur = null;
 function open(id) {
   cur = list.find(x => x.id === id);

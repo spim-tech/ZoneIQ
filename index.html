@@ -46,12 +46,6 @@
       <a class="pill" href="#coverage">Explore coverage</a>
       <a class="pill ghost" href="#pilots">Join as a pilot</a>
     </div>
-    <div class="stats">
-      <div><b id="stat-pilots">48+</b><span>Verified pilots</span></div>
-      <div><b id="stat-cities">5</b><span>Cities</span></div>
-      <div><b id="stat-acres">12,400+</b><span>Acres covered</span></div>
-    </div>
-    <p class="fake-note" style="margin-top:18px;font-size:11px;color:var(--muted)">Prototype figures are illustrative.</p>
   </div>
 </header>
 
@@ -103,6 +97,7 @@
       <div class="reveal">
         <span class="eyebrow">Coverage Explorer</span>
         <h2 style="margin-bottom:0">Choose your area.</h2>
+        <p class="fake-note"><b>Sample data.</b> This preview does not show real availability.</p>
       </div>
       <p class="lead reveal">Pick a city, filter by status, then select an area to see what exists and what to do next.</p>
     </div>
@@ -261,7 +256,7 @@
         <li>Clear licence terms through a signed NOC</li>
       </ul>
     </div>
-    <form class="card-form reveal" data-fake aria-label="Pilot registration teaser">
+    <form class="card-form reveal" data-lead="pilot" aria-label="Pilot registration">
       <div class="row2">
         <div class="field"><label class="f" for="pn">Name</label><input id="pn" required></div>
         <div class="field"><label class="f" for="pc">City</label><select id="pc" class="city-select" data-target="pa-box" required></select></div>
@@ -270,10 +265,12 @@
         <div class="field"><label class="f" for="pd">Drone model</label><input id="pd"></div>
         <div class="field"><label class="f" for="pl">DGCA licence no.</label><input id="pl"></div>
       </div>
+      <div class="field"><label class="f" for="pm">Email or phone</label><input id="pm" required></div>
       <div class="field"><label class="f">Service areas</label><div class="area-chips" id="pa-box"><small>Choose a city first</small></div></div>
-      <button class="pill" type="submit">Register</button>
-      <div class="success" role="status">Thanks! This is a prototype, nothing was submitted.</div>
-      <p class="fake-note"><a href="login.html" style="color:var(--aqua-300)">Or open the pilot dashboard demo →</a></p>
+      <label class="check"><input type="checkbox" required> I agree to be contacted about ZoneIQ.</label>
+      <button class="pill" type="submit">Register interest</button>
+      <div class="success" role="status"></div>
+      <p class="fake-note"><a href="login.html" style="color:var(--aqua-300)">Already have an account? Log in →</a></p>
     </form>
   </div>
 </section>
@@ -288,7 +285,6 @@
         <h3>Platform-hosted</h3>
         <p class="muted" style="margin-top:8px">We host the footage inside your virtual tour, with QA and processing included.</p>
         <ol style="margin-top:20px"><li>Sign the Content Licence &amp; Consent Agreement</li><li>Share the footage with us</li><li>We process and host it in the tour</li></ol>
-        <a href="#" class="dl" data-noc>Download sample NOC (placeholder)</a>
       </div>
       <div class="host reveal">
         <h3>Self-hosted</h3>
@@ -326,7 +322,7 @@
       <button class="tab" role="tab" aria-selected="true" data-ctab="builder" style="color:#fff">Builder</button>
       <button class="tab" role="tab" aria-selected="false" data-ctab="pilot" style="color:#fff">Pilot</button>
     </div>
-    <form class="card-form" data-fake>
+    <form class="card-form" data-lead="contact">
       <div id="fields-builder">
         <div class="row2"><div class="field"><label class="f" for="bn">Name</label><input id="bn" required></div><div class="field"><label class="f" for="be">Email</label><input id="be" type="email" required></div></div>
         <div class="row2"><div class="field"><label class="f" for="bc">Company</label><input id="bc"></div><div class="field"><label class="f" for="ba">City</label><select id="ba" class="city-select" data-target="barea"></select></div></div>
@@ -339,9 +335,9 @@
         <div class="field"><label class="f" for="ccity">City</label><select id="ccity" class="city-select" data-target="cs-box"></select></div>
         <div class="field"><label class="f">Service areas</label><div class="area-chips" id="cs-box"><small>Choose a city first</small></div></div>
       </div>
-      <label class="check"><input type="checkbox" required> I agree to be contacted about ZoneIQ. (Prototype: nothing is stored.)</label>
+      <label class="check"><input type="checkbox" required> I agree to be contacted about ZoneIQ.</label>
       <button class="pill" type="submit">Send enquiry</button>
-      <div class="success" role="status">Thank you! This is a prototype, so nothing was sent.</div>
+      <div class="success" role="status"></div>
     </form>
   </div>
 </section>
@@ -349,7 +345,7 @@
 <footer>
   <div class="wrap">
     <div><a href="#top">ZoneIQ</a><a href="login.html">Log in</a><a href="#hosting">Hosting &amp; NOC</a></div>
-    <div>Prototype · all data fictional · AI-generated visuals are mood only, not real pilot data</div>
+    <div>Coverage preview on this page is sample data · AI-generated visuals are mood only</div>
   </div>
 </footer>
 

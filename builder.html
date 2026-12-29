@@ -4,15 +4,12 @@
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>ZoneIQ · Builder dashboard</title>
 <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,400;0,500;1,400&family=Inter:wght@300;400;500&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
-<link rel="stylesheet" href="https://unpkg.com/leaflet.markercluster@1.5.3/dist/MarkerCluster.css">
 <link rel="stylesheet" href="css/style.css"><link rel="stylesheet" href="css/dash.css">
 </head>
 <body class="dash">
 <aside class="side">
   <a class="logo" href="index.html">Zone<b>IQ</b></a>
-  <a class="nav on" href="#search">Coverage search</a>
-  <a class="nav" href="#requests">My requests</a>
+    <a class="nav on" href="#requests">My requests</a>
   <a class="nav" href="#library">Delivered content</a>
   <a class="nav" href="coverage.html">Coverage map</a>
   <a class="nav" href="login.html">Switch role</a>
@@ -27,18 +24,9 @@
   <div class="cards">
     <div class="kpi"><span>Open requests</span><b id="k-open">0</b></div>
     <div class="kpi"><span>Delivered</span><b id="k-del">0</b></div>
-    <div class="kpi"><span>Areas covered</span><b id="k-cov">0</b></div>
+    <div class="kpi"><span>Places covered</span><b id="k-cov">0</b></div>
     <div class="kpi"><span>Tours delivered</span><b id="k-tours">0</b></div>
   </div>
-
-  <section class="d-sec" id="search" style="padding:0">
-    <h2>Coverage search</h2><p>Pick a city, then an area on the map. Green is available, amber is older, grey has no coverage.</p>
-    <div class="field" style="max-width:240px"><label class="f" for="bcity" style="color:#5b7189">City</label><select id="bcity" style="background:#fff;color:var(--navy-900);border-color:rgba(11,37,69,.2)"></select></div>
-    <div class="two-col">
-      <div id="bmap" class="mini-map"></div>
-      <div class="panel" style="padding:24px" id="bsel" aria-live="polite"></div>
-    </div>
-  </section>
 
   <section class="d-sec" id="requests" style="padding:0">
     <h2>My requests</h2><p>New → Assigned → Shot → QA → Delivered</p>
@@ -46,7 +34,7 @@
   </section>
 
   <section class="d-sec" id="library" style="padding:0">
-    <h2>Delivered content</h2><p>Footage already live in your virtual tours.</p>
+    <h2>Delivered content</h2><p>Jobs SPIM has delivered to you.</p>
     <div class="tile-lib" id="lib"></div>
   </section>
 </main>
@@ -64,12 +52,10 @@
   </form>
 </aside>
 
-<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
-<script src="https://unpkg.com/leaflet.markercluster@1.5.3/dist/leaflet.markercluster.js"></script>
-<script src="data.js"></script><script src="js/dash.js"></script><script src="js/store.js"></script><script src="js/icons.js"></script>
+<script src="data.js"></script><script src="js/dash.js"></script><script src="js/store.js"></script>
 <script>
 const D = ZONEIQ;
-$("#k-cov").textContent = D.areas.filter(a => a.status === "available").length;
+api("places").then(p => { $("#k-cov").textContent = p.filter(x => x.captures.length).length; }).catch(() => { $("#k-cov").textContent = "—"; });
 $("#rl").innerHTML = D.areas.map(a => `<option value="${a.id}">${a.area}, ${a.city}</option>`).join("");
 async function render() {
   const mine = await api("requests"), done = mine.filter(r => r.status === "Delivered");
@@ -91,33 +77,6 @@ $("#req-form").addEventListener("submit", e => {
 $("#rd").min = new Date().toLocaleDateString("en-CA");
 start("builder", render);
 
-const COL = {available:"#34D399", partial:"#F5B84B", none:"#7C8CA3"};
-const map = L.map("bmap", {scrollWheelZoom:false}).setView(D.cityCenters.Hyderabad, 10);
-L.tileLayer("https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png", {attribution:"© OpenStreetMap © CARTO"}).addTo(map);
-const grp = L.markerClusterGroup({showCoverageOnHover:false, maxClusterRadius:40, iconCreateFunction:c => L.divIcon({html:`<div class="zc"><span>${c.getChildCount()}</span></div>`,className:"zc-wrap",iconSize:[44,44]})}).addTo(map);
-function show(a) {
-  const btns = a.status === "none"
-    ? `<button class="btn pri" data-open="req-drawer">Request new shoot</button>`
-    : `<button class="btn pri" id="use">Use existing</button><button class="btn" data-open="req-drawer">Reshoot</button>`;
-  $("#bsel").innerHTML = `<span class="eyebrow" style="color:#0E8F9A">${a.city}</span><h3 style="font-size:34px;color:var(--navy-900)">${a.area}</h3>
-   <p style="margin:8px 0 14px"><span class="st"><span class="dot s-${a.status}" style="margin:0"></span>${D.statusLabel[a.status]}</span></p>
-   <p style="font-size:13px;margin-bottom:6px">Content: ${a.types.join(", ") || "none yet"}</p>
-   <p style="font-size:13px;margin-bottom:16px">Pilots nearby: ${a.pilotsNearby} · ${a.demandCount} builders asked for this area</p>${btns}`;
-  $("#rl").value = a.id;
-  const u = $("#use"); if (u) u.onclick = () => act(async () => { const r = await api("requests", { city: a.city, area: a.area, deliverables: "Existing tour" }); return `R-${r.id} sent to SPIM`; }, render);
-}
-function loadCity(c) {
-  grp.clearLayers();
-  const list = D.areas.filter(a => a.city === c);
-  list.forEach(a => {
-    grp.addLayer(L.marker([a.lat,a.lng], {icon: zqIcon(a)}).bindTooltip(a.area+" · "+D.statusLabel[a.status]+(a.pilotsNearby ? " · "+a.pilotsNearby+" pilots available" : "")).on("click", () => show(a)));
-  });
-  map.flyToBounds(L.latLngBounds(list.map(a => [a.lat,a.lng])), {padding:[40,40], maxZoom:12, duration:1});
-  show(list[0]);
-}
-$("#bcity").innerHTML = D.cities.map(c => `<option>${c}</option>`).join("");
-$("#bcity").addEventListener("change", e => loadCity(e.target.value));
-loadCity("Hyderabad");
 </script>
 </body>
 </html>

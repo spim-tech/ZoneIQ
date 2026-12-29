@@ -92,6 +92,15 @@ async function route({ request, env }) {
     return json({ role: u.role, name: u.name }, 200, { "set-cookie": cookie(t, 604800) });
   }
 
+  if (POST("leads")) { // public enquiry forms
+    await limit("lead|" + ip, 5);
+    if (!["builder", "pilot"].includes(b.kind)) throw new Fail(400, "Bad request");
+    if (b.consent !== true) throw new Fail(400, "Please agree to be contacted");
+    await db.prepare("INSERT INTO leads (kind,name,contact,details,created) VALUES (?,?,?,?,?)")
+      .bind(b.kind, text(b.name, 100, "name"), text(b.contact, 200, "email or phone"), text(b.details, 1000, "details", false), today()).run();
+    return json({ ok: true });
+  }
+
   const t = token(request);
   const me = t && await db.prepare("SELECT u.id,u.name,u.role,u.city FROM sessions s JOIN users u ON u.id=s.user_id WHERE s.token=? AND s.expires>?").bind(await sha(t), now).first();
   if (!me) throw new Fail(401, "Please log in");
@@ -122,6 +131,10 @@ async function route({ request, env }) {
       .bind(+comp[1], text(b.cert_no, 40, "certificate number", false), date(b.cert_expiry, "certificate expiry", false), text(b.uin, 40, "drone UIN", false), date(b.insurance_expiry, "insurance expiry", false)).run();
     return json({ ok: true });
   }
+
+  if (GET("leads")) { only("admin"); return json((await db.prepare("SELECT * FROM leads ORDER BY id DESC LIMIT 200").all()).results); }
+  const lead = request.method === "POST" && path.match(/^leads\/(\d+)\/delete$/);
+  if (lead) { only("admin"); await db.prepare("DELETE FROM leads WHERE id=?").bind(+lead[1]).run(); return json({ ok: true }); }
 
   if (GET("places")) {
     const [places, caps] = await db.batch([
