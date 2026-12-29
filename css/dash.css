@@ -81,3 +81,4 @@ body.login{min-height:100vh;display:grid;place-items:center;background:radial-gr
   .two-col,.roles{grid-template-columns:1fr}
   .d-head h1{font-size:34px}
 }
+.st-Accepted::before{background:var(--aqua-300,#7dd3e0)}

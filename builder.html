@@ -14,6 +14,7 @@
   <a class="nav on" href="#search">Coverage search</a>
   <a class="nav" href="#requests">My requests</a>
   <a class="nav" href="#library">Delivered content</a>
+  <a class="nav" href="coverage.html">Coverage map</a>
   <a class="nav" href="login.html">Switch role</a>
   <div class="who"><b id="who-role">Builder (demo)</b>Skyline Estates (demo)</div>
 </aside>
@@ -41,7 +42,7 @@
 
   <section class="d-sec" id="requests" style="padding:0">
     <h2>My requests</h2><p>New → Assigned → Shot → QA → Delivered</p>
-    <div class="panel"><table class="t"><thead><tr><th>ID</th><th>Area</th><th>Deliverables</th><th>Deadline</th><th>Budget</th><th>Status</th></tr></thead><tbody id="rq"></tbody></table></div>
+    <div class="panel"><table class="t"><thead><tr><th>ID</th><th>Area</th><th>Deliverables</th><th>Deadline</th><th>Budget</th><th>Price</th><th>Status</th></tr></thead><tbody id="rq"></tbody></table></div>
   </section>
 
   <section class="d-sec" id="library" style="padding:0">
@@ -53,8 +54,8 @@
 <div class="scrim"></div>
 <aside class="drawer" id="req-drawer" aria-label="New shoot request">
   <h2>Request a new shoot</h2>
-  <form data-fake="Request submitted (prototype, nothing sent)">
-    <div class="field"><label class="f" for="rl">Location</label><input id="rl" placeholder="City, area or pin" required></div>
+  <form id="req-form">
+    <div class="field"><label class="f" for="rl">Area</label><select id="rl" required></select></div>
     <div class="field"><label class="f">Deliverables</label>
       <div class="pick"><label><input type="checkbox" checked> Photos</label><label><input type="checkbox"> Video</label><label><input type="checkbox"> 360</label><label><input type="checkbox"> Ortho</label></div></div>
     <div class="row2"><div class="field"><label class="f" for="rd">Deadline</label><input id="rd" type="date"></div><div class="field"><label class="f" for="rb">Budget (₹)</label><input id="rb" type="number" placeholder="20000"></div></div>
@@ -65,15 +66,28 @@
 
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
 <script src="https://unpkg.com/leaflet.markercluster@1.5.3/dist/leaflet.markercluster.js"></script>
-<script src="data.js"></script><script src="js/dash.js"></script><script src="js/icons.js"></script>
+<script src="data.js"></script><script src="js/dash.js"></script><script src="js/store.js"></script><script src="js/icons.js"></script>
 <script>
-const D = ZONEIQ, mine = D.requests.filter(r => r.builder.startsWith("Skyline"));
-$("#k-open").textContent = mine.filter(r => r.status !== "Delivered").length;
-$("#k-del").textContent = mine.filter(r => r.status === "Delivered").length;
+const D = ZONEIQ, ME = "Skyline Estates (demo)";
 $("#k-cov").textContent = D.areas.filter(a => a.status === "available").length;
-$("#rq").innerHTML = mine.map(r => `<tr><td>${r.id}</td><td>${r.area}, ${r.city}</td><td>${r.deliverables}</td><td>${r.deadline}</td><td>${fmtINR(r.budget)}</td><td><span class="st st-${r.status}">${r.status}</span></td></tr>`).join("");
+$("#rl").innerHTML = D.areas.map(a => `<option value="${a.id}">${a.area}, ${a.city}</option>`).join("");
+function render() {
+  const mine = ZQStore.all().filter(r => r.builder === ME);
+  $("#k-open").textContent = mine.filter(r => r.status !== "Delivered").length;
+  $("#k-del").textContent = mine.filter(r => r.status === "Delivered").length;
+  $("#rq").innerHTML = mine.map(r => `<tr><td>${r.id}</td><td>${esc(r.area)}, ${esc(r.city)}</td><td>${esc(r.deliverables)}</td><td>${esc(r.deadline) || "—"}</td><td>${r.budget ? fmtINR(r.budget) : "—"}</td><td>${r.price ? fmtINR(r.price) : "—"}</td><td><span class="st st-${r.status}">${r.status}</span></td></tr>`).join("");
+  $("#lib").innerHTML = lib.concat(mine.filter(r => r.status === "Delivered" && r.pilot).map(r => [r.area, r.deliverables])).map(l => `<div class="tile"><div class="th"></div><div class="b"><b>${esc(l[0])}</b>${esc(l[1])}<br><span class="hosted">Hosted in virtual tour ✓</span></div></div>`).join("");
+}
+$("#req-form").addEventListener("submit", e => {
+  e.preventDefault();
+  const a = D.areas.find(x => x.id === +$("#rl").value);
+  const types = $$("#req-form .pick input").filter(i => i.checked).map(i => i.parentNode.textContent.trim());
+  if (!types.length) return toast("Pick at least one deliverable");
+  const id = ZQStore.add({ builder: ME, city: a.city, area: a.area, deliverables: types.join(" + "), deadline: $("#rd").value, budget: +$("#rb").value || 0, notes: $("#rn").value });
+  e.target.reset(); closeDrawers(); render(); toast(id + " sent to SPIM");
+});
 const lib = [["Kokapet","Aerial + video"],["Tellapur","Drone video"],["Financial District","360 panorama"]];
-$("#lib").innerHTML = lib.map(l => `<div class="tile"><div class="th"></div><div class="b"><b>${l[0]}</b>${l[1]}<br><span class="hosted">Hosted in virtual tour ✓</span></div></div>`).join("");
+ZQStore.watch(render);
 
 const COL = {available:"#34D399", partial:"#F5B84B", none:"#7C8CA3"};
 const map = L.map("bmap", {scrollWheelZoom:false}).setView(D.cityCenters.Hyderabad, 10);
@@ -87,7 +101,8 @@ function show(a) {
    <p style="margin:8px 0 14px"><span class="st"><span class="dot s-${a.status}" style="margin:0"></span>${D.statusLabel[a.status]}</span></p>
    <p style="font-size:13px;margin-bottom:6px">Content: ${a.types.join(", ") || "none yet"}</p>
    <p style="font-size:13px;margin-bottom:16px">Pilots nearby: ${a.pilotsNearby} · ${a.demandCount} builders asked for this area</p>${btns}`;
-  const u = $("#use"); if (u) u.onclick = () => toast("Use-existing request sent. Will be hosted in your virtual tour ✓");
+  $("#rl").value = a.id;
+  const u = $("#use"); if (u) u.onclick = () => { const id = ZQStore.add({ builder: ME, city: a.city, area: a.area, deliverables: "Existing tour", deadline: "", budget: 0 }); render(); toast(id + " sent to SPIM"); };
 }
 function loadCity(c) {
   grp.clearLayers();
