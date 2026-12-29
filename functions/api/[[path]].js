@@ -60,22 +60,32 @@ async function route({ request, env }) {
   const POST = p => request.method === "POST" && path === p, GET = p => request.method === "GET" && path === p;
 
   // first admin account: needs the SETUP_KEY secret, and works only while there are no users
+  // count the try first, in one statement, so parallel requests can't slip past the limit
+  const ip = request.headers.get("cf-connecting-ip") || "local";
+  const limit = async (key, max) => {
+    const r = await db.prepare("INSERT INTO attempts (key,n,until) VALUES (?1,1,?2) ON CONFLICT(key) DO UPDATE SET n=CASE WHEN until<?3 THEN 1 ELSE n+1 END, until=CASE WHEN until<?3 THEN ?2 ELSE until END RETURNING n")
+      .bind(key, now + 900, now).first();
+    if (r.n > max) throw new Fail(429, "Too many tries. Wait 15 minutes.");
+  };
   if (POST("setup")) {
-    if (!env.SETUP_KEY || await sha(String(b.key)) !== await sha(env.SETUP_KEY)) throw new Fail(403, "Wrong setup key");
     if (await db.prepare("SELECT 1 FROM users LIMIT 1").first()) throw new Fail(409, "Setup is already done");
+    await limit("setup|" + ip, 5);
+    if (!env.SETUP_KEY || await sha(String(b.key)) !== await sha(env.SETUP_KEY)) throw new Fail(403, "Wrong setup key");
     await addUser(db, b, "admin"); return json({ ok: true });
   }
   if (POST("login")) {
-    const u = await db.prepare("SELECT * FROM users WHERE email=?").bind(String(b.email ?? "").trim().toLowerCase()).first();
-    if (u && u.locked_until > now) throw new Fail(429, "Too many tries. Wait 15 minutes.");
-    const ok = u && await hashPassword(String(b.password ?? "").slice(0, 200), u.salt) === u.hash;
-    if (!ok) {
-      if (u) await db.prepare("UPDATE users SET locked_until=CASE WHEN fails>=4 THEN ? ELSE locked_until END, fails=CASE WHEN fails>=4 THEN 0 ELSE fails+1 END WHERE id=?").bind(now + 900, u.id).run();
-      throw new Fail(401, "Wrong email or password");
-    }
+    // limited per address, and per address + email, so a stranger can't lock the owner out
+    const email = String(b.email ?? "").trim().toLowerCase().slice(0, 200), mine = `login|${ip}|${email}`;
+    await limit("ip|" + ip, 40);
+    await limit(mine, 5);
+    await limit("email|" + email, 100);
+    const u = await db.prepare("SELECT * FROM users WHERE email=?").bind(email).first();
+    // unknown emails do the same work and get the same answer
+    const hash = await hashPassword(String(b.password ?? "").slice(0, 200), u ? u.salt : "no-such-user");
+    if (!u || hash !== u.hash) throw new Fail(401, "Wrong email or password");
     const t = random();
     await db.batch([
-      db.prepare("UPDATE users SET fails=0 WHERE id=?").bind(u.id),
+      db.prepare("DELETE FROM attempts WHERE key=? OR until<?").bind(mine, now),
       db.prepare("DELETE FROM sessions WHERE expires<?").bind(now),
       db.prepare("INSERT INTO sessions VALUES (?,?,?)").bind(await sha(t), u.id, now + 604800)
     ]);
@@ -119,7 +129,7 @@ async function route({ request, env }) {
       db.prepare("SELECT c.id,c.place_id,c.date,c.status,c.path,c.footprint,c.note,c.pilot_id,u.name AS pilot_name FROM captures c LEFT JOIN users u ON u.id=c.pilot_id ORDER BY c.date,c.id")
     ]);
     const visible = caps.results.filter(c => me.role === "admin" || c.status === "approved" || (me.role === "pilot" && c.pilot_id === me.id));
-    const shape = c => ({ id: c.id, date: c.date, status: c.status, ...(me.role === "builder" ? {} : { pilot_name: c.pilot_name }), path: JSON.parse(c.path), footprint: c.footprint ? JSON.parse(c.footprint) : null, note: c.note });
+    const shape = c => ({ id: c.id, date: c.date, status: c.status, ...(me.role === "admin" || (me.role === "pilot" && c.pilot_id === me.id) ? { pilot_name: c.pilot_name } : {}), path: JSON.parse(c.path), footprint: c.footprint ? JSON.parse(c.footprint) : null, note: me.role === "builder" || (me.role === "pilot" && c.pilot_id !== me.id) ? "" : c.note });
     return json(places.results.map(p => ({ ...p, geometry: JSON.parse(p.geometry), captures: visible.filter(c => c.place_id === p.id).map(shape) })));
   }
   if (POST("places")) {
@@ -163,8 +173,13 @@ async function route({ request, env }) {
   }
   if (POST("requests")) {
     only("builder");
-    const r = await db.prepare("INSERT INTO requests (builder_id,city,area,deliverables,deadline,budget,notes) VALUES (?,?,?,?,?,?,?) RETURNING id")
-      .bind(me.id, text(b.city, 60, "city"), text(b.area, 80, "area"), text(b.deliverables, 100, "deliverables"), text(b.deadline, 10, "deadline", false), rupees(b.budget || 0), text(b.notes, 1000, "notes", false)).first();
+    const deadline = date(b.deadline, "deadline", false);
+    if (deadline && deadline < today()) throw new Fail(400, "The deadline can't be in the past");
+    const v = [me.id, text(b.city, 60, "city"), text(b.area, 80, "area"), text(b.deliverables, 100, "deliverables")];
+    // check and insert in one statement, so a double click can't create two
+    const r = await db.prepare("INSERT INTO requests (builder_id,city,area,deliverables,deadline,budget,notes) SELECT ?1,?2,?3,?4,?5,?6,?7 WHERE NOT EXISTS (SELECT 1 FROM requests WHERE builder_id=?1 AND city=?2 AND area=?3 AND deliverables=?4 AND status='New') RETURNING id")
+      .bind(...v, deadline, rupees(b.budget || 0), text(b.notes, 1000, "notes", false)).first();
+    if (!r) throw new Fail(409, "You already have this request waiting with SPIM");
     return json({ id: r.id });
   }
 

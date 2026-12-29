@@ -88,6 +88,7 @@ $("#req-form").addEventListener("submit", e => {
     e.target.reset(); return `R-${r.id} sent to SPIM`;
   }, render);
 });
+$("#rd").min = new Date().toLocaleDateString("en-CA");
 start("builder", render);
 
 const COL = {available:"#34D399", partial:"#F5B84B", none:"#7C8CA3"};

@@ -7,7 +7,7 @@
   async function api(path, body) {
     const res = await fetch("/api/" + path, body === undefined ? {} : { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
     const data = await res.json().catch(() => null);
-    if (!res.ok || data === null) throw new Error(data?.error || "Server is not available");
+    if (!res.ok || data === null) throw Object.assign(new Error(data?.error || "Server is not available"), { status: res.status });
     return data;
   }
 
@@ -238,7 +238,15 @@
   });
 
   (async function () {
-    try { me = await api("me"); if (!me.role) throw new Error("no role"); } catch (_) { demo = true; me = { role: "", name: "" }; }
+    try { me = await api("me"); if (!me.role) throw new Error("no role"); }
+    catch (e) {
+      // samples are only for visitors who aren't logged in; a failure must not look like real coverage
+      if (e.status !== 401) {
+        $("banner").hidden = false; $("banner").textContent = "Could not load coverage. Retrying…"; $("add").hidden = true;
+        return void setTimeout(() => location.reload(), 10000);
+      }
+      demo = true; me = { role: "", name: "" };
+    }
     if (demo) { places = samples(); $("banner").hidden = false; $("banner").textContent = "Sample data: not real surveys. Nothing is saved. Log in to see real coverage."; }
     else {
       const a = document.querySelector("aside > a"); a.href = { admin: "admin.html", builder: "builder.html", pilot: "pilot.html" }[me.role] || "login.html"; a.textContent = "Back to dashboard";
