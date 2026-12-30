@@ -45,3 +45,5 @@ input[type=checkbox],input[type=radio]{width:auto;min-height:0;accent-color:var(
 .btn.primary:hover{background:var(--brand-grad);filter:brightness(1.1);box-shadow:0 8px 26px rgb(34 211 238/.35);transform:translateY(-1px)}
 .card{border-radius:16px;box-shadow:0 1px 2px rgb(10 17 36/.05),0 8px 24px -12px rgb(10 17 36/.12)}
 body{background:radial-gradient(60rem 30rem at 100% -10%,rgb(34 211 238/.09),transparent),radial-gradient(50rem 30rem at 0% 110%,rgb(99 102 241/.08),transparent),var(--bg);background-attachment:fixed}
+/* the ZoneIQ mark (favicon.svg) beside every wordmark */
+.brand::before,.logo::before{content:"";display:inline-block;flex:none;width:1.45em;height:1.45em;margin-right:.45em;vertical-align:-.42em;border-radius:.4em;background:url(../favicon.svg) center/contain no-repeat;box-shadow:0 0 14px rgb(34 211 238/.4)}
