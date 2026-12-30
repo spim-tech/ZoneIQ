@@ -1,91 +1,117 @@
 <!doctype html>
 <html lang="en">
 <head>
-<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#ffffff">
 <title>ZoneIQ · Builder dashboard</title>
-<link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,400;0,500;1,400&family=Inter:wght@300;400;500&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="css/style.css"><link rel="stylesheet" href="css/dash.css">
+<link rel="preload" href="assets/fonts/inter-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="css/ui.css"><link rel="stylesheet" href="css/dash.css">
 </head>
 <body class="dash">
 <aside class="side">
-  <a class="logo" href="index.html">Zone<b>IQ</b></a>
-    <a class="nav on" href="#requests">My requests</a>
-  <a class="nav" href="#library">Delivered content</a>
-  <a class="nav" href="coverage.html">Coverage map</a>
-  <a class="nav" href="account.html">Change password</a>
-  <a class="nav" href="login.html">Log out</a>
+  <a class="brand" href="index.html">Zone<b>IQ</b></a>
+  <nav class="main-nav" aria-label="Main">
+    <a class="nav" href="#overview" data-icon="home"><span>Overview</span></a>
+    <a class="nav" href="#requests" data-icon="orders"><span>Orders</span><span class="count" data-count="requests"></span></a>
+    <a class="nav" href="#library" data-icon="image"><span>Delivered</span><span class="count" data-count="library"></span></a>
+    <a class="nav" href="coverage.html" data-icon="map"><span>Map</span></a>
+    <button class="more-btn" type="button" aria-expanded="false" data-icon="more">More</button>
+  </nav>
+  <div class="more">
+
+    <a class="nav" href="account.html" data-icon="lock">Change password</a>
+    <a class="nav" href="login.html" data-icon="out">Log out</a>
+  </div>
   <div class="who"><b id="who-role">…</b>Builder account</div>
 </aside>
 <main class="d">
-  <div class="d-head">
-    <div><span class="eyebrow" style="color:#0E8F9A">Builder</span><h1>Your projects.</h1></div>
-    <button class="pill" data-open="req-drawer">New shoot request</button>
-  </div>
 
-  <div class="cards">
-    <div class="kpi"><span>Open requests</span><b id="k-open">—</b></div>
-    <div class="kpi"><span>Delivered</span><b id="k-del">—</b></div>
-    <div class="kpi"><span>Places covered</span><b id="k-cov">—</b></div>
-    <div class="kpi"><span>Tours delivered</span><b id="k-tours">—</b></div>
-  </div>
-
-  <section class="d-sec" id="requests" style="padding:0">
-    <h2>My requests</h2><p>New → Assigned → Accepted → Shot → Delivered. You can cancel while it is New or Assigned.</p>
-    <div class="panel"><table class="t"><thead><tr><th>ID</th><th>Area</th><th>Deliverables</th><th>Deadline</th><th>Budget</th><th>Price</th><th>Status</th><th></th></tr></thead><tbody id="rq"><tr><td colspan="8" class="muted">Loading…</td></tr></tbody></table></div>
+  <section class="view" id="overview">
+    <div class="d-head"><div><h1>Your projects</h1><p>Orders, deliveries and coverage in one place.</p></div><button class="btn primary" type="button" data-open="req-drawer">New shoot request</button></div>
+    <div class="cards">
+      <div class="card kpi"><span>Open orders</span><b id="k-open">—</b></div>
+      <div class="card kpi"><span>Delivered</span><b id="k-del">—</b></div>
+      <div class="card kpi"><span>Tours delivered</span><b id="k-tours">—</b></div>
+      <div class="card kpi"><span>Places covered</span><b id="k-cov">—</b></div>
+    </div>
+    <div id="news-slot"></div>
+    <h2>Latest orders</h2>
+    <div class="orders" id="latest"><div class="skel"></div></div>
   </section>
 
-  <section class="d-sec" id="library" style="padding:0">
-    <h2>Delivered content</h2><p>Jobs SPIM has delivered to you.</p>
-    <div class="tile-lib" id="lib"><p class="muted">Loading…</p></div>
+  <section class="view" id="requests" hidden>
+    <div class="d-head"><div><h1>My orders</h1><p>You can cancel while an order is New or Assigned.</p></div><button class="btn primary" type="button" data-open="req-drawer">New shoot request</button></div>
+    <div class="orders" id="rq"><div class="skel"></div><div class="skel"></div></div>
+  </section>
+
+  <section class="view" id="library" hidden>
+    <div class="d-head"><div><h1>Delivered content</h1><p>Jobs SPIM has delivered to you.</p></div></div>
+    <div class="tile-lib" id="lib"><div class="skel"></div></div>
   </section>
 </main>
 
-<div class="scrim"></div>
-<aside class="drawer" id="req-drawer" aria-label="New shoot request">
-  <h2>Request a new shoot</h2>
+<dialog class="drawer" id="req-drawer" aria-labelledby="req-h">
+  <div class="dlg-head"><h2 id="req-h">Request a new shoot</h2><button class="btn x" type="button" data-close aria-label="Close" data-icon="close"></button></div><p class="lead">SPIM confirms the price before anything is flown.</p>
   <form id="req-form">
     <div class="field"><label class="f" for="rl">Area</label><select id="rl" required></select></div>
-    <div class="field"><label class="f">Deliverables</label>
+    <div class="field"><span class="lbl">Deliverables</span>
       <div class="pick"><label><input type="checkbox" checked> Photos</label><label><input type="checkbox"> Video</label><label><input type="checkbox"> 360</label><label><input type="checkbox"> Ortho</label></div></div>
-    <div class="row2"><div class="field"><label class="f" for="rd">Deadline</label><input id="rd" type="date"></div><div class="field"><label class="f" for="rb">Budget (₹)</label><input id="rb" type="number" placeholder="20000"></div></div>
-    <div class="field"><label class="f" for="rn">Notes</label><textarea id="rn" rows="3"></textarea></div>
-    <button class="pill" type="submit">Submit request</button> <button class="btn" type="button" data-close>Cancel</button>
+    <div class="row2"><div class="field"><label class="f" for="rd">Deadline (optional)</label><input id="rd" type="date"></div><div class="field"><label class="f" for="rb">Budget in ₹ (optional)</label><input id="rb" type="number" min="0" inputmode="numeric" placeholder="20000"></div></div>
+    <div class="field"><label class="f" for="rn">Notes (optional)</label><textarea id="rn" rows="3" maxlength="1000"></textarea></div>
+    <p class="err" role="alert"></p>
+    <div class="form-foot"><button class="btn" type="button" data-close>Cancel</button><button class="btn primary" type="submit">Submit request</button></div>
   </form>
-</aside>
+</dialog>
 
 <script src="data.js"></script><script src="js/dash.js"></script><script src="js/store.js"></script>
 <script>
 const D = ZONEIQ;
 api("places").then(p => { $("#k-cov").textContent = p.filter(x => x.captures.length).length; }).catch(() => { $("#k-cov").textContent = "—"; });
 $("#rl").innerHTML = D.areas.map(a => `<option value="${a.id}">${a.area}, ${a.city}</option>`).join("");
+const card = r => orderCard({
+  title: `R-${r.id} · ${r.area}, ${r.city}`, sub: r.deliverables, status: r.status,
+  facts: [
+    ["Deadline", fmtDate(r.deadline) || "—"],
+    ["Budget", r.budget ? fmtINR(r.budget) : "—"],
+    ["Price", r.price ? `${fmtINR(r.price)}<small>${r.paid >= r.price ? "Paid" : r.paid ? "Paid " + fmtINR(r.paid) : r.status === "Cancelled" ? "" : "Not paid yet"}</small>` : "To be confirmed"]
+  ],
+  note: r.status === "Cancelled" ? `Cancelled by ${r.cancelled_by === "admin" ? "SPIM" : "you"}${r.cancel_reason ? ": " + r.cancel_reason : ""}` : "",
+  actions: r.tour_url && r.status === "Delivered" ? `<a class="btn primary" href="${esc(r.tour_url)}" target="_blank" rel="noopener noreferrer">Open virtual tour</a>` : "",
+  menu: ["New", "Assigned"].includes(r.status) ? `<button type="button" class="danger" data-cancel="${r.id}">Cancel order</button>` : ""
+});
+const none = () => empty("No orders yet", "Ask for a shoot, or pick a covered place on the map.", `<br><button class="btn primary" type="button" data-open="req-drawer">New shoot request</button>`);
 async function render() {
   const mine = await api("requests").catch(e => {
-    if (!$("#rq")._html) { setHTML("#rq", `<tr><td colspan="8" class="muted">Could not load: ${esc(e.message)}</td></tr>`); setHTML("#lib", `<p class="muted">Could not load.</p>`); }
+    if (!$("#rq")._html) ["#rq", "#latest", "#lib"].forEach(s => setHTML(s, empty("Could not load", e.message)));
     throw e;
-  }), done = mine.filter(r => r.status === "Delivered");
-  $("#k-open").textContent = mine.filter(r => !["Delivered", "Cancelled"].includes(r.status)).length;
+  }), done = mine.filter(r => r.status === "Delivered"), open = mine.filter(r => !["Delivered", "Cancelled"].includes(r.status));
+  $("#k-open").textContent = open.length;
   $("#k-del").textContent = done.length;
   $("#k-tours").textContent = done.filter(r => r.tour_url).length;
-  setHTML("#rq", mine.length ? mine.map(r => `<tr><td>R-${r.id}</td><td>${esc(r.area)}, ${esc(r.city)}</td><td>${esc(r.deliverables)}</td><td>${fmtDate(r.deadline) || "—"}</td><td>${r.budget ? fmtINR(r.budget) : "—"}</td><td>${r.price ? `${fmtINR(r.price)}<span class="sub">${r.paid >= r.price ? "Paid" : r.paid ? "Paid " + fmtINR(r.paid) : r.status === "Cancelled" ? "" : "Not paid yet"}</span>` : "—"}</td><td><span class="st st-${r.status}">${r.status}</span>${r.status === "Cancelled" ? `<span class="sub">By ${r.cancelled_by === "admin" ? "SPIM" : "you"}${r.cancel_reason ? ": " + esc(r.cancel_reason) : ""}</span>` : ""}</td><td>${["New", "Assigned"].includes(r.status) ? `<button class="btn no" data-cancel="${r.id}">Cancel</button>` : ""}</td></tr>`).join("") : `<tr><td colspan="8" class="muted">No requests yet.</td></tr>`);
-  setHTML("#lib", done.length ? done.map(r => `<div class="tile"><div class="th"></div><div class="b"><b>${esc(r.area)}</b>${esc(r.deliverables)}<br><span class="hosted">Delivered ✓</span>${r.tour_url ? `<br><a href="${esc(r.tour_url)}" target="_blank" rel="noopener noreferrer">Open virtual tour</a>` : ""}</div></div>`).join("") : `<p class="muted">Nothing delivered yet.</p>`);
+  setCount("requests", open.length); setCount("library", done.length);
+  const all = mine.slice().reverse();
+  setHTML("#rq", all.length ? all.map(card).join("") : none());
+  setHTML("#latest", all.length ? all.slice(0, 3).map(card).join("") : none());
+  setHTML("#lib", done.length ? done.map(r => `<article class="card tile"><div class="th"></div><div class="b"><div><b>${esc(r.area)}</b><br><span class="muted">R-${r.id} · ${esc(r.deliverables)}</span></div><span class="badge ok">Delivered</span>${r.tour_url ? `<a class="btn primary" href="${esc(r.tour_url)}" target="_blank" rel="noopener noreferrer">Open virtual tour</a>` : `<span class="muted">Tour link not added yet.</span>`}</div></article>`).join("") : empty("Nothing delivered yet", "Finished tours and footage appear here."));
 }
 $("#req-form").addEventListener("submit", e => {
   e.preventDefault();
   const a = D.areas.find(x => x.id === +$("#rl").value);
   const types = $$("#req-form .pick input").filter(i => i.checked).map(i => i.parentNode.textContent.trim());
-  if (!types.length) return toast("Pick at least one deliverable");
+  if (!types.length) return $("#req-form .err").textContent = "Pick at least one deliverable";
   act(async () => {
     const r = await api("requests", { city: a.city, area: a.area, deliverables: types.join(" + "), deadline: $("#rd").value, budget: +$("#rb").value || 0, notes: $("#rn").value });
     e.target.reset(); return `R-${r.id} sent to SPIM`;
   }, render);
 });
-document.addEventListener("click", e => {
-  const x = e.target.closest("[data-cancel]"); if (!x || !confirm(`Cancel request R-${x.dataset.cancel}? You can't undo this.`)) return;
-  act(async () => { await api(`requests/${x.dataset.cancel}/cancel`, {}); return "Request cancelled"; }, render);
+document.addEventListener("click", async e => {
+  const x = e.target.closest("[data-cancel]"); if (!x) return;
+  const id = x.dataset.cancel;
+  if (await ask({ title: `Cancel order R-${id}?`, text: "You can't undo this.", ok: "Cancel order", danger: true }))
+    act(async () => { await api(`requests/${id}/cancel`, {}); return "Request cancelled"; }, render);
 });
 $("#rd").min = new Date().toLocaleDateString("en-CA");
 start("builder", render);
-
 </script>
 </body>
 </html>

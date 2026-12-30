@@ -12,20 +12,6 @@
     document.addEventListener("keydown", e => { if (e.key === "Escape") shut(); });
   }
 
-  // scroll reveal
-  const io = new IntersectionObserver(es => es.forEach(e => {
-    if (e.isIntersecting) { e.target.classList.add("in"); io.unobserve(e.target); }
-  }), { threshold: .12 });
-  document.querySelectorAll(".reveal").forEach(el => io.observe(el));
-
-  // hero video fallback: drop the element if the file is missing
-  const v = document.getElementById("hero-video");
-  if (v) {
-    const src = v.querySelector("source:last-of-type"); // only when every format has failed
-    src.addEventListener("error", () => v.remove());
-    v.addEventListener("error", () => v.remove());
-  }
-
   const D = (typeof ZONEIQ !== "undefined") ? ZONEIQ : null;
 
   // city -> area selectors (contact form, pilot teaser)
@@ -39,19 +25,6 @@
         else t.innerHTML = list.length ? list.map(a => `<label><input type="checkbox" value="${a.area}"> ${a.area}</label>`).join("") : "<small>Choose a city first</small>";
       });
     });
-  }
-
-  // 360 viewer
-  if (!window.pannellum && document.getElementById("pano")) {
-    document.getElementById("pano").innerHTML = '<p class="load-fail">The 360 viewer could not load. Check your connection and reload.</p>';
-  }
-  if (window.pannellum && document.getElementById("pano")) {
-    try {
-      pannellum.viewer("pano", {
-        type: "equirectangular", panorama: "assets/sample-360.jpg",
-        autoLoad: true, autoRotate: -2, showControls: true, compass: false, hfov: 100
-      });
-    } catch (e) { console.warn(e); }
   }
 
   // contact tabs

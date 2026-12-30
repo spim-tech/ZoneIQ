@@ -1,45 +1,66 @@
 <!doctype html>
 <html lang="en">
 <head>
-<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#ffffff">
 <title>ZoneIQ · Pilot dashboard</title>
-<link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,400;0,500;1,400&family=Inter:wght@300;400;500&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="css/style.css"><link rel="stylesheet" href="css/dash.css">
+<link rel="preload" href="assets/fonts/inter-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="css/ui.css"><link rel="stylesheet" href="css/dash.css">
 </head>
 <body class="dash">
 <aside class="side">
-  <a class="logo" href="index.html">Zone<b>IQ</b></a>
-  <a class="nav on" href="#profile">Profile</a>
-  <a class="nav" href="#mycov">My coverage</a>
-  <a class="nav" href="#incoming">My jobs</a>
-  <a class="nav" href="#earn">Earnings</a>
-  <a class="nav" href="coverage.html">Coverage map</a>
-  <a class="nav" href="account.html">Change password</a>
-  <a class="nav" href="login.html">Log out</a>
+  <a class="brand" href="index.html">Zone<b>IQ</b></a>
+  <nav class="main-nav" aria-label="Main">
+    <a class="nav" href="#profile" data-icon="home"><span>Overview</span></a>
+    <a class="nav" href="#incoming" data-icon="orders"><span>Jobs</span><span class="count" data-count="jobs"></span></a>
+    <a class="nav" href="#mycov" data-icon="check"><span>My shoots</span></a>
+    <a class="nav" href="#earn" data-icon="money"><span>Earnings</span></a>
+    <button class="more-btn" type="button" aria-expanded="false" data-icon="more">More</button>
+  </nav>
+  <div class="more">
+    <a class="nav" href="coverage.html" data-icon="map"><span>Coverage map</span></a>
+    <a class="nav" href="account.html" data-icon="lock">Change password</a>
+    <a class="nav" href="login.html" data-icon="out">Log out</a>
+  </div>
   <div class="who"><b id="who-role">…</b>Pilot account</div>
 </aside>
 <main class="d">
-  <div class="d-head"><div><span class="eyebrow" style="color:#0E8F9A">Drone pilot</span><h1>Your coverage.</h1></div>
-    <a class="pill" href="coverage.html">Add coverage</a></div>
 
-  <section class="d-sec" id="profile" style="padding:0"><div class="panel" style="padding:24px"><span class="eyebrow" style="color:#0E8F9A">Flying papers</span><div id="papers" style="font-size:13px;margin-top:8px">Checking…</div></div></section>
+  <section class="view" id="profile">
+    <div class="d-head"><div><h1>Your work</h1><p>Accept jobs, shoot, and add what you covered.</p></div><a class="btn primary" href="coverage.html">Add coverage</a></div>
+    <div class="card papers" id="papers"><span class="muted">Checking your flying papers…</span></div>
+    <div id="news-slot"></div>
+    <h2>Needs your action</h2>
+    <div class="orders" id="now"><div class="skel"></div></div>
+  </section>
 
-  <section class="d-sec" id="mycov" style="padding:0"><h2>My coverage</h2><p>Shoots you have added on the coverage map.</p>
-    <div class="panel"><table class="t"><thead><tr><th>Road or site</th><th>City</th><th>Shot on</th><th>Status</th></tr></thead><tbody id="cv"><tr><td colspan="4" class="muted">Loading…</td></tr></tbody></table></div></section>
+  <section class="view" id="incoming" hidden>
+    <div class="d-head"><div><h1>My jobs</h1><p>Jobs SPIM has sent you. Accept, shoot, then mark as shot.</p></div></div>
+    <div class="orders" id="in"><div class="skel"></div></div>
+  </section>
 
-  <section class="d-sec" id="incoming" style="padding:0"><h2>My jobs</h2><p>Jobs SPIM has sent you. Accept, shoot, then mark as shot.</p>
-    <div class="panel"><table class="t"><thead><tr><th>ID</th><th>Area</th><th>Deliver</th><th>Deadline</th><th>You get</th><th>Status</th><th></th></tr></thead><tbody id="in"><tr><td colspan="7" class="muted">Loading…</td></tr></tbody></table></div></section>
+  <section class="view" id="mycov" hidden>
+    <div class="d-head"><div><h1>My shoots</h1><p>Shoots you have added on the coverage map.</p></div><a class="btn primary" href="coverage.html">Add coverage</a></div>
+    <div class="card panel"><table class="t"><thead><tr><th>Road or site</th><th>City</th><th>Shot on</th><th>Status</th></tr></thead><tbody id="cv"><tr><td colspan="4" class="muted">Loading…</td></tr></tbody></table></div>
+  </section>
 
-  <section class="d-sec" id="earn" style="padding:0"><h2>Earnings</h2><p>From your job fees. "Paid to you" is what SPIM has recorded as paid.</p>
-    <div class="cards"><div class="kpi"><span>Delivered jobs</span><b id="e-done">—</b></div><div class="kpi"><span>Jobs in progress</span><b id="e-open">—</b></div><div class="kpi"><span>Paid to you</span><b id="e-paid">—</b></div></div></section>
+  <section class="view" id="earn" hidden>
+    <div class="d-head"><div><h1>Earnings</h1><p>From your job fees. "Paid to you" is what SPIM has recorded as paid.</p></div></div>
+    <div class="cards"><div class="card kpi"><span>Delivered jobs</span><b id="e-done">—</b></div><div class="card kpi"><span>Jobs in progress</span><b id="e-open">—</b></div><div class="card kpi"><span>Paid to you</span><b id="e-paid">—</b></div></div>
+  </section>
 </main>
-
-<div class="scrim"></div>
 
 <script src="js/dash.js"></script><script src="js/store.js"></script>
 <script>
+const card = r => orderCard({
+  title: `R-${r.id} · ${r.area}`, sub: `${r.city} · ${r.deliverables}`, status: r.status,
+  facts: [["Deadline", fmtDate(r.deadline) || "—"], ["You get", `${r.fee != null ? fmtINR(r.fee) : "—"}${r.paid_out ? `<small>Paid ${fmtINR(r.paid_out)}</small>` : ""}`], r.notes && ["Notes", esc(r.notes)]],
+  actions: r.status === "Assigned" ? `<button class="btn primary" type="button" data-r="accept" data-id="${r.id}">Accept</button><button class="btn danger" type="button" data-r="decline" data-id="${r.id}">Decline</button>`
+    : r.status === "Accepted" ? `<a class="btn" href="coverage.html">Add coverage</a><button class="btn primary" type="button" data-r="shot" data-id="${r.id}">Mark as shot</button>`
+    : r.status === "Shot" ? `<span class="hint">SPIM is checking your shoot.</span>` : ""
+});
 async function render() {
-  const jobs = await api("requests").catch(e => { if (!$("#in")._html) setHTML("#in", `<tr><td colspan="7" class="muted">Could not load: ${esc(e.message)}</td></tr>`); throw e; });
+  const jobs = await api("requests").catch(e => { if (!$("#in")._html) ["#in", "#now"].forEach(s => setHTML(s, empty("Could not load", e.message))); throw e; });
   $("#e-paid").textContent = fmtINR(jobs.reduce((t, r) => t + r.paid_out, 0));
   const sum = f => fmtINR(jobs.filter(f).reduce((t, r) => t + (r.fee || 0), 0));
   $("#e-done").textContent = sum(r => r.status === "Delivered");
@@ -47,24 +68,26 @@ async function render() {
   api("places").then(places => {
     // the server sends a pilot name only on your own shoots
     const own = places.flatMap(p => p.captures.filter(c => c.pilot_name !== undefined).map(c => ({ ...c, place: p })));
-    setHTML("#cv", own.length ? own.map(c => `<tr><td>${esc(c.place.name)}</td><td>${esc(c.place.city)}</td><td>${fmtDate(c.date)}</td><td><span class="st st-${c.status}">${c.status === "approved" ? "approved" : "waiting for SPIM"}</span></td></tr>`).join("") : `<tr><td colspan="4" class="muted">No shoots yet.</td></tr>`);
+    setHTML("#cv", own.length ? own.map(c => `<tr><td><a class="text" href="coverage.html#place=${c.place.id}">${esc(c.place.name)}</a></td><td>${esc(c.place.city)}</td><td>${fmtDate(c.date)}</td><td><span class="badge ${c.status === "approved" ? "ok" : "warn"}">${c.status === "approved" ? "Approved" : "Waiting for SPIM"}</span></td></tr>`).join("") : `<tr><td colspan="4" class="muted">No shoots yet.</td></tr>`);
   }).catch(() => { setHTML("#cv", `<tr><td colspan="4" class="muted">Could not load your shoots.</td></tr>`); });
-  setHTML("#in", jobs.length ? jobs.map(r => `<tr><td>R-${r.id}</td><td>${esc(r.area)}</td><td>${esc(r.deliverables)}</td><td>${fmtDate(r.deadline) || "—"}</td><td>${r.fee != null ? fmtINR(r.fee) : "—"}${r.paid_out ? `<span class="sub">Paid ${fmtINR(r.paid_out)}</span>` : ""}</td><td><span class="st st-${r.status}">${r.status}</span></td><td>${
-    r.status === "Assigned" ? `<button class="btn pri" data-r="accept" data-id="${r.id}">Accept</button><button class="btn no" data-r="decline" data-id="${r.id}">Decline</button>`
-    : r.status === "Accepted" ? `<button class="btn pri" data-r="shot" data-id="${r.id}">Mark as shot</button>` : ""}</td></tr>`).join("")
-    : `<tr><td colspan="7" class="muted">No jobs yet.</td></tr>`);
+  const todo = jobs.filter(r => r.status === "Assigned" || r.status === "Accepted");
+  setCount("jobs", todo.length, true);
+  setHTML("#now", todo.length ? todo.map(card).join("") : empty("Nothing to do", "New jobs from SPIM appear here."));
+  setHTML("#in", jobs.length ? jobs.slice().reverse().map(card).join("") : empty("No jobs yet", "SPIM sends jobs for your city once your papers are on file."));
 }
 function showPapers(c) {
-  $("#papers").innerHTML = !c ? "Pilot checks are not switched on yet." :
-    `<p style="margin-bottom:8px"><span class="st st-${c.ok ? "approved" : "pending"}">${c.ok ? "cleared to fly" : "not cleared"}</span></p>
-     <p>Certificate: ${esc(c.cert_no) || "not on file"}${c.cert_expiry ? ", until " + fmtDate(c.cert_expiry) : ""}<br>Drone UIN: ${esc(c.uin) || "not on file"}<br>Insurance: ${c.insurance_expiry ? "until " + fmtDate(c.insurance_expiry) : "not on file"}</p>
-     ${c.ok ? "" : "<p style='margin-top:8px'>You can't accept jobs until SPIM records a certificate and insurance that are in date.</p>"}`;
+  $("#papers").innerHTML = !c ? `<span class="muted">Pilot checks are not switched on yet.</span>` :
+    `<header><h2 style="margin:0">Flying papers</h2><span class="badge ${c.ok ? "ok" : "bad"}">${c.ok ? "Cleared to fly" : "Not cleared"}</span></header>
+     <dl class="facts"><div><dt>Certificate</dt><dd>${esc(c.cert_no) || "Not on file"}${c.cert_expiry ? `<small>until ${fmtDate(c.cert_expiry)}</small>` : ""}</dd></div><div><dt>Drone UIN</dt><dd>${esc(c.uin) || "Not on file"}</dd></div><div><dt>Insurance</dt><dd>${c.insurance_expiry ? "until " + fmtDate(c.insurance_expiry) : "Not on file"}</dd></div></dl>
+     ${c.ok ? "" : `<p class="note">You can't accept jobs until SPIM records a certificate and insurance that are in date.</p>`}`;
 }
-start("pilot", me => { showPapers(me.compliance); return render(); });
-document.addEventListener("click", e => { const b = e.target.closest("[data-r]"); if (!b) return;
-  if (b.dataset.r === "decline" && !confirm(`Decline job R-${b.dataset.id}? It goes back to SPIM and you can't undo this.`)) return;
-  act(async () => { await api(`requests/${b.dataset.id}/${b.dataset.r}`, {}); return { accept: "Job accepted", decline: "Job declined", shot: "Sent to SPIM for checking" }[b.dataset.r]; }, render);
+document.addEventListener("click", async e => {
+  const b = e.target.closest("[data-r]"); if (!b) return;
+  const { r, id } = b.dataset;
+  if (r === "decline" && !await ask({ title: `Decline job R-${id}?`, text: "It goes back to SPIM and you can't undo this.", ok: "Decline", danger: true })) return;
+  act(async () => { await api(`requests/${id}/${r}`, {}); return { accept: "Job accepted", decline: "Job declined", shot: "Sent to SPIM for checking" }[r]; }, render);
 });
+start("pilot", me => { showPapers(me.compliance); return render(); });
 </script>
 </body>
 </html>
