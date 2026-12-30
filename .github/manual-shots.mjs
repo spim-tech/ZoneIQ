@@ -64,4 +64,6 @@ await shot("phone-orders", m1, "/builder#requests");
 await shot("phone-map", m1, "/coverage#place=1");
 await shot("phone-spim", m2, "/admin#overview");
 await A.call(`captures/${pending}/delete`, {});
+const wide = await user(null, 1600, 900);
+await shot("hero-wide", wide, "/", p => p.waitForTimeout(3000));
 await browser.close();
