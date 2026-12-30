@@ -51,6 +51,10 @@ jobs:
           name: screens
           path: shot-*.jpg
           if-no-files-found: ignore
-      - name: Print map screenshots (test data only)
-        if: always()
-        run: for f in shot-map.jpg shot-phone-map.jpg shot-spim.jpg shot-builder.jpg shot-home.jpg; do if [ -f $f ]; then base64 -w2000 $f | sed "s/^/IMG $f /"; fi; done
+      - name: Tidy the preview data and take manual screenshots
+        env:
+          TEST_PASSWORD: ${{ secrets.SETUP_KEY }}
+        run: |
+          wrangler d1 execute zoneiq-preview --remote --yes --file=db/preview-clean.sql >/dev/null
+          node .github/manual-shots.mjs
+          for f in m-*.jpg; do base64 -w2000 "$f" | sed "s/^/IMG $f /"; done
