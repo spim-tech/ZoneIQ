@@ -34,9 +34,19 @@
       <div class="card kpi"><span>Tours delivered</span><b id="k-tours">—</b></div>
       <div class="card kpi"><span>Places covered</span><b id="k-cov">—</b></div>
     </div>
+    <div class="ov">
+      <div class="ov-main">
     <div id="news-slot"></div>
     <h2>Latest orders</h2>
     <div class="orders" id="latest"><div class="skel"></div></div>
+      </div>
+      <aside class="card mini" id="mini" aria-label="Coverage map">
+        <header><h2>Coverage map</h2><a class="btn" href="coverage.html">Open full map</a></header>
+        <div class="mini-map" id="mini-map"></div>
+        <div class="mini-key"><span><i></i>Last 6 months</span><span><i class="old"></i>Older</span><span><i class="gap"></i>Not covered</span></div>
+        <ul id="mini-list"></ul>
+      </aside>
+    </div>
   </section>
 
   <section class="view" id="requests" hidden>
@@ -63,7 +73,7 @@
   </form>
 </dialog>
 
-<script src="data.js"></script><script src="js/dash.js"></script><script src="js/store.js"></script>
+<script src="data.js"></script><script src="js/dash.js"></script><script src="js/store.js"></script><script src="js/maps-config.js"></script><script src="js/geo.js"></script><script src="js/minimap.js"></script>
 <script>
 const D = ZONEIQ;
 api("places").then(p => { $("#k-cov").textContent = p.filter(x => x.captures.length).length; }).catch(() => { $("#k-cov").textContent = "—"; });
