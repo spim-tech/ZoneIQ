@@ -13,11 +13,6 @@ document.addEventListener("click", e => {
   if (e.target.closest("[data-close]") || e.target.classList.contains("scrim")) closeDrawers();
 });
 document.addEventListener("keydown", e => { if (e.key === "Escape") closeDrawers(); });
-// guard: show role in sidebar from fake login
-(function () {
-  const role = sessionStorage.getItem("zoneiq-role");
-  const w = $("#who-role"); if (w && role) w.textContent = role + " (demo)";
-})();
 document.addEventListener("submit", e => {
   const f = e.target.closest("form[data-fake]"); if (!f) return;
   e.preventDefault(); closeDrawers(); toast(f.dataset.fake || "Saved (prototype, nothing stored)");

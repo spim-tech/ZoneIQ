@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>ZoneIQ · Change password</title>
+<link rel="stylesheet" href="css/style.css"><link rel="stylesheet" href="css/dash.css"></head>
+<body class="login">
+<div class="login-box">
+  <a class="logo" href="index.html">Zone<b>IQ</b></a>
+  <h1>Change password.</h1>
+  <p class="lead" style="color:var(--text-on-dark)" id="who">Checking your login…</p>
+  <form class="login-form" id="f">
+    <div class="field"><label class="f" for="current">Current password</label><input id="current" type="password" required autocomplete="current-password"></div>
+    <div class="field"><label class="f" for="password">New password (10 or more characters)</label><input id="password" type="password" minlength="10" required autocomplete="new-password"></div>
+    <div class="field"><label class="f" for="again">New password again</label><input id="again" type="password" minlength="10" required autocomplete="new-password"></div>
+    <button class="pill" type="submit">Save new password</button>
+    <p class="fakebanner" id="msg" role="status"></p>
+    <p><a id="back" href="login.html" style="color:var(--aqua-300)">Back</a></p>
+  </form>
+</div>
+<script src="js/dash.js"></script><script src="js/store.js"></script>
+<script>
+api("me").then(me => { $("#who").textContent = "Signed in as " + me.name; $("#back").href = PAGES[me.role]; })
+  .catch(e => { if (e.status === 401) location.replace("login.html"); else $("#who").textContent = e.message; });
+$("#f").addEventListener("submit", async e => {
+  e.preventDefault();
+  if ($("#password").value !== $("#again").value) return void ($("#msg").textContent = "The two new passwords don't match.");
+  try {
+    await api("password", { current: $("#current").value, password: $("#password").value });
+    e.target.reset(); $("#msg").textContent = "Password changed. Other devices have been logged out.";
+  } catch (x) { $("#msg").textContent = x.message; }
+});
+</script>
+</body>
+</html>

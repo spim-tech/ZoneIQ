@@ -82,7 +82,7 @@ async function route({ request, env }) {
     const u = await db.prepare("SELECT * FROM users WHERE email=?").bind(email).first();
     // unknown emails do the same work and get the same answer
     const hash = await hashPassword(String(b.password ?? "").slice(0, 200), u ? u.salt : "no-such-user");
-    if (!u || hash !== u.hash) throw new Fail(401, "Wrong email or password");
+    if (!u || hash !== u.hash || await db.prepare("SELECT 1 FROM disabled WHERE user_id=?").bind(u.id).first()) throw new Fail(401, "Wrong email or password");
     const t = random();
     await db.batch([
       db.prepare("DELETE FROM attempts WHERE key=? OR until<?").bind(mine, now),
@@ -102,7 +102,7 @@ async function route({ request, env }) {
   }
 
   const t = token(request);
-  const me = t && await db.prepare("SELECT u.id,u.name,u.role,u.city FROM sessions s JOIN users u ON u.id=s.user_id WHERE s.token=? AND s.expires>?").bind(await sha(t), now).first();
+  const me = t && await db.prepare("SELECT u.id,u.name,u.role,u.city FROM sessions s JOIN users u ON u.id=s.user_id WHERE s.token=? AND s.expires>? AND u.id NOT IN (SELECT user_id FROM disabled)").bind(await sha(t), now).first();
   if (!me) throw new Fail(401, "Please log in");
   const only = role => { if (me.role !== role) throw new Fail(403, "Not allowed"); };
 
@@ -112,15 +112,55 @@ async function route({ request, env }) {
     try { const c = await paperwork(db, me.id); return json({ ...me, compliance: { ...c, ok: cleared(c) } }); }
     catch (e) { if (!missing002(e)) throw e; return json(me); }
   }
+  const setPassword = async (id, password) => {
+    if (password.length < 10 || password.length > 200) throw new Fail(400, "Password needs at least 10 characters");
+    const salt = random();
+    return db.prepare("UPDATE users SET salt=?,hash=? WHERE id=?").bind(salt, await hashPassword(password, salt), id);
+  };
+  if (POST("password")) { // your own password
+    await limit("pw|" + me.id, 5);
+    const u = await db.prepare("SELECT salt,hash FROM users WHERE id=?").bind(me.id).first();
+    if (await hashPassword(String(b.current ?? "").slice(0, 200), u.salt) !== u.hash) throw new Fail(403, "Your current password is wrong");
+    // log out every other device
+    await db.batch([await setPassword(me.id, String(b.password ?? "")), db.prepare("DELETE FROM sessions WHERE user_id=? AND token<>?").bind(me.id, await sha(t)), db.prepare("DELETE FROM attempts WHERE key=?").bind("pw|" + me.id)]);
+    return json({ ok: true });
+  }
+  if (GET("users")) {
+    only("admin");
+    return json((await db.prepare(`SELECT id,name,email,role,city,id IN (SELECT user_id FROM disabled) AS off,
+      EXISTS (SELECT 1 FROM requests r WHERE r.builder_id=users.id OR r.pilot_id=users.id) OR EXISTS (SELECT 1 FROM captures c WHERE c.pilot_id=users.id) AS used
+      FROM users ORDER BY role,name`).all()).results);
+  }
+  const manage = request.method === "POST" && path.match(/^users\/(\d+)\/(disable|enable|delete|password)$/);
+  if (manage) {
+    only("admin");
+    const uid = +manage[1], what = manage[2];
+    if (uid === me.id) throw new Fail(400, "Use the password page for your own account. You can't disable or delete yourself.");
+    if (!await db.prepare("SELECT 1 FROM users WHERE id=?").bind(uid).first()) throw new Fail(404, "No such account");
+    const logOut = db.prepare("DELETE FROM sessions WHERE user_id=?").bind(uid);
+    // unfinished jobs of a pilot who is leaving go back to SPIM
+    const release = db.prepare("UPDATE requests SET status='New',pilot_id=NULL,assign=NULL,price=NULL,fee=NULL WHERE pilot_id=? AND status IN ('Assigned','Accepted')").bind(uid);
+    if (what === "password") await db.batch([await setPassword(uid, String(b.password ?? "")), logOut]);
+    else if (what === "disable") await db.batch([db.prepare("INSERT OR IGNORE INTO disabled VALUES (?)").bind(uid), logOut, release]);
+    else if (what === "enable") await db.prepare("DELETE FROM disabled WHERE user_id=?").bind(uid).run();
+    else {
+      // accounts with orders or shoots are kept so the records stay complete
+      if (await db.prepare("SELECT 1 FROM requests WHERE builder_id=?1 OR pilot_id=?1 UNION SELECT 1 FROM captures WHERE pilot_id=?1 LIMIT 1").bind(uid).first())
+        throw new Fail(409, "This account has orders or shoots. Disable it instead.");
+      await db.batch([logOut, ...["compliance", "disabled"].map(x => db.prepare(`DELETE FROM ${x} WHERE user_id=?`).bind(uid)),
+        db.prepare("DELETE FROM declines WHERE pilot_id=?").bind(uid), db.prepare("DELETE FROM users WHERE id=?").bind(uid)]);
+    }
+    return json({ ok: true });
+  }
   if (POST("users")) { only("admin"); if (!["builder", "pilot", "admin"].includes(b.role)) throw new Fail(400, "Pick a role"); await addUser(db, b, b.role); return json({ ok: true }); }
   if (GET("pilots")) {
     only("admin");
     try {
-      const rows = (await db.prepare("SELECT u.id,u.name,u.city,c.cert_no,c.cert_expiry,c.uin,c.insurance_expiry FROM users u LEFT JOIN compliance c ON c.user_id=u.id WHERE u.role='pilot' ORDER BY u.name").all()).results;
+      const rows = (await db.prepare("SELECT u.id,u.name,u.city,c.cert_no,c.cert_expiry,c.uin,c.insurance_expiry FROM users u LEFT JOIN compliance c ON c.user_id=u.id WHERE u.role='pilot' AND u.id NOT IN (SELECT user_id FROM disabled) ORDER BY u.name").all()).results;
       return json(rows.map(p => ({ ...p, ok: cleared(p) })));
     } catch (e) {
       if (!missing002(e)) throw e; // pilot list still works before 002.sql; "ok" is left out
-      return json((await db.prepare("SELECT id,name,city FROM users WHERE role='pilot' ORDER BY name").all()).results);
+      return json((await db.prepare("SELECT id,name,city FROM users WHERE role='pilot' AND id NOT IN (SELECT user_id FROM disabled) ORDER BY name").all()).results);
     }
   }
   const comp = request.method === "POST" && path.match(/^pilots\/(\d+)\/compliance$/);
@@ -210,7 +250,7 @@ async function route({ request, env }) {
     if (r.deliverables === "Existing tour") { status = "Delivered"; assign = "existing"; }
     else if (assign === "house") status = "Accepted";
     else if (assign === "one") {
-      if (!await db.prepare("SELECT 1 FROM users WHERE id=? AND role='pilot' AND city=?").bind(+b.pilot, r.city).first()) throw new Fail(400, "Pick a pilot in " + r.city);
+      if (!await db.prepare("SELECT 1 FROM users WHERE id=? AND role='pilot' AND city=? AND id NOT IN (SELECT user_id FROM disabled)").bind(+b.pilot, r.city).first()) throw new Fail(400, "Pick a pilot in " + r.city);
       if (!cleared(await paperwork(db, +b.pilot))) throw new Fail(409, "This pilot's certificate or insurance is missing or expired");
       pilot = +b.pilot;
     } else if (assign !== "any") throw new Fail(400, "Pick who shoots it");

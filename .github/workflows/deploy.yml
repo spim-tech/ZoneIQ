@@ -31,7 +31,7 @@ jobs:
           printf 'name = "zoneiq"\ncompatibility_date = "2026-09-01"\npages_build_output_dir = "_site"\n[[d1_databases]]\nbinding = "DB"\ndatabase_name = "zoneiq"\ndatabase_id = "%s"\n' "$id" > wrangler.toml
       - name: Create tables
         run: |
-          for f in db/schema.sql db/002.sql db/003.sql db/004.sql; do wrangler d1 execute zoneiq --remote --yes --file="$f"; done
+          for f in db/schema.sql db/002.sql db/003.sql db/004.sql db/005.sql; do wrangler d1 execute zoneiq --remote --yes --file="$f"; done
       - name: Set the setup password
         env:
           SETUP_KEY: ${{ secrets.SETUP_KEY }}

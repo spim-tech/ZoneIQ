@@ -16,6 +16,7 @@
   <a class="nav" href="#leads">Enquiries</a>
   <a class="nav" href="#accounts">Accounts</a>
   <a class="nav" href="coverage.html">Coverage map</a>
+  <a class="nav" href="account.html">Change password</a>
   <a class="nav" href="login.html">Switch role</a>
   <div class="who"><b id="who-role">Admin (demo)</b>Platform operator</div>
 </aside>
@@ -50,7 +51,8 @@
   <section class="d-sec" id="leads" style="padding:0"><h2>Enquiries</h2><p>Sent from the public website. Delete them when no longer needed.</p>
     <div class="panel"><table class="t"><thead><tr><th>Date</th><th>Type</th><th>Name</th><th>Contact</th><th>Details</th><th></th></tr></thead><tbody id="ld"></tbody></table></div></section>
 
-  <section class="d-sec" id="accounts" style="padding:0"><h2>Accounts</h2><p>Create a login for a builder, pilot or team member. Share the password with them privately.</p>
+  <section class="d-sec" id="accounts" style="padding:0"><h2>Accounts</h2><p>Create a login for a builder, pilot or team member. Share the password with them privately. Disable an account to block it but keep its records.</p>
+    <div class="panel" style="margin-bottom:16px;overflow-x:auto"><table class="t"><thead><tr><th>Name</th><th>Email</th><th>Role</th><th>Status</th><th></th></tr></thead><tbody id="ul"></tbody></table></div>
     <form class="panel" id="user-form" style="padding:24px;max-width:420px">
       <div class="field"><label class="f" for="un">Name</label><input id="un" required></div>
       <div class="field"><label class="f" for="ue">Email</label><input id="ue" type="email" required></div>
@@ -86,6 +88,7 @@ function action(r) {
 }
 async function render() {
   drawLeads().catch(() => {});
+  drawUsers().catch(() => {});
   [list, pilots] = await Promise.all([api("requests"), api("pilots")]);
   renderPapers(); await renderShoots();
   drawDemand();
@@ -122,6 +125,21 @@ function drawDemand() {
   const top = Object.entries(n).sort((a, b) => b[1] - a[1]).slice(0, 15), max = top.length ? top[0][1] : 1;
   $("#heat").innerHTML = top.length ? top.map(([k, c]) => { const [area, city] = k.split("|"); return `<div style="background:rgba(19,49,92,${.35 + .65 * c / max})"><span>${esc(area)}</span><b>${c}</b><small>${esc(city)}</small></div>`; }).join("") : `<p class="muted">No requests yet.</p>`;
 }
+let users = [], meId = 0;
+async function drawUsers() {
+  [users, meId] = await Promise.all([api("users"), api("me").then(m => m.id)]);
+  $("#ul").innerHTML = users.map(u => `<tr><td>${esc(u.name)}</td><td>${esc(u.email)}</td><td>${esc(u.role)}${u.city ? " · " + esc(u.city) : ""}</td><td><span class="st st-${u.off ? "pending" : "approved"}">${u.off ? "disabled" : "active"}</span></td><td>${u.id === meId ? "<small class='muted'>You</small>" :
+    `<button class="btn" data-u="password" data-id="${u.id}">Reset password</button> <button class="btn" data-u="${u.off ? "enable" : "disable"}" data-id="${u.id}">${u.off ? "Enable" : "Disable"}</button>${u.used ? "" : ` <button class="btn no" data-u="delete" data-id="${u.id}">Delete</button>`}`}</td></tr>`).join("");
+}
+document.addEventListener("click", e => {
+  const b = e.target.closest("[data-u]"); if (!b) return;
+  const u = users.find(x => x.id === +b.dataset.id), what = b.dataset.u, body = {};
+  if (what === "password") {
+    body.password = prompt(`New password for ${u.email} (10 or more characters)`);
+    if (!body.password) return;
+  } else if (what !== "enable" && !confirm(what === "delete" ? `Delete ${u.email}? This can't be undone.` : `Disable ${u.email}? They are logged out, and a pilot's unfinished jobs come back to you.`)) return;
+  act(async () => { await api(`users/${u.id}/${what}`, body); return { password: "Password changed", disable: "Account disabled", enable: "Account enabled", delete: "Account deleted" }[what]; }, render);
+});
 async function drawLeads() {
   const l = await api("leads");
   $("#ld").innerHTML = l.length ? l.map(x => `<tr><td>${esc(x.created)}</td><td>${esc(x.kind)}</td><td>${esc(x.name)}</td><td>${esc(x.contact)}</td><td>${esc(x.details)}</td><td><button class="btn no" data-lead-del="${x.id}">Delete</button></td></tr>`).join("") : `<tr><td colspan="6" class="muted">No enquiries yet.</td></tr>`;
