@@ -38,3 +38,16 @@ jobs:
           wrangler d1 execute zoneiq-preview --remote --yes --file="$RUNNER_TEMP/accounts.sql"
       - name: Deploy preview
         run: wrangler pages deploy --project-name=zoneiq --branch=preview
+      - name: Check the deployed preview
+        env:
+          TEST_PASSWORD: ${{ secrets.SETUP_KEY }}
+        run: |
+          npm install --no-save playwright@1 >/dev/null && npx playwright install --with-deps chromium >/dev/null
+          sleep 20
+          node .github/smoke.mjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: screens
+          path: shot-*.jpg
+          if-no-files-found: ignore
