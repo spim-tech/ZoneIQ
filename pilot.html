@@ -29,9 +29,19 @@
   <section class="view" id="profile">
     <div class="d-head"><div><h1>Your work</h1><p>Accept jobs, shoot, and add what you covered.</p></div><a class="btn primary" href="coverage.html">Add coverage</a></div>
     <div class="card papers" id="papers"><span class="muted">Checking your flying papers…</span></div>
+    <div class="ov">
+      <div class="ov-main">
     <div id="news-slot"></div>
     <h2>Needs your action</h2>
     <div class="orders" id="now"><div class="skel"></div></div>
+      </div>
+      <aside class="card mini" id="mini" aria-label="Coverage map">
+        <header><h2>Coverage map</h2><a class="btn" href="coverage.html">Open full map</a></header>
+        <div class="mini-map" id="mini-map"></div>
+        <div class="mini-key"><span><i></i>Last 6 months</span><span><i class="old"></i>Older</span><span><i class="gap"></i>Not covered</span></div>
+        <ul id="mini-list"></ul>
+      </aside>
+    </div>
   </section>
 
   <section class="view" id="incoming" hidden>
@@ -50,7 +60,7 @@
   </section>
 </main>
 
-<script src="js/dash.js"></script><script src="js/store.js"></script>
+<script src="js/dash.js"></script><script src="js/store.js"></script><script src="js/maps-config.js"></script><script src="js/geo.js"></script><script src="js/minimap.js"></script>
 <script>
 const card = r => orderCard({
   title: `R-${r.id} · ${r.area}`, sub: `${r.city} · ${r.deliverables}`, status: r.status,

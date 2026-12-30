@@ -37,9 +37,21 @@
       <div class="card kpi"><span>Pilot accounts</span><b id="k1">—</b></div>
       <div class="card kpi"><span>Our share, delivered</span><b id="k5">—</b></div>
     </div>
+    <div class="ov">
+      <div class="ov-main">
     <div id="news-slot"></div>
     <h2>Needs your action</h2>
     <div class="todo" id="todo"><div class="skel"></div></div>
+    <h2>Latest orders</h2>
+    <div class="orders" id="latest"><div class="skel"></div></div>
+      </div>
+      <aside class="card mini" id="mini" aria-label="Coverage map">
+        <header><h2>Coverage map</h2><a class="btn" href="coverage.html">Open full map</a></header>
+        <div class="mini-map" id="mini-map"></div>
+        <div class="mini-key"><span><i></i>Last 6 months</span><span><i class="old"></i>Older</span><span><i class="gap"></i>Not covered</span></div>
+        <ul id="mini-list"></ul>
+      </aside>
+    </div>
   </section>
 
   <section class="view" id="board" hidden>
@@ -128,7 +140,7 @@
   </form>
 </dialog>
 
-<script src="js/dash.js"></script><script src="js/store.js"></script>
+<script src="js/dash.js"></script><script src="js/store.js"></script><script src="js/maps-config.js"></script><script src="js/geo.js"></script><script src="js/minimap.js"></script>
 <script>
 let list = [], pilots = [], shootRows = [], leadCount = 0, filter = "All";
 const FILTERS = { "All": () => true, "To do": r => r.status === "New" || r.status === "Shot" || (r.status === "Accepted" && r.assign === "house"), "New": r => r.status === "New", "In progress": r => ["Assigned", "Accepted", "Shot"].includes(r.status), "Delivered": r => r.status === "Delivered", "Cancelled": r => r.status === "Cancelled" };
@@ -167,6 +179,7 @@ function drawBoard() {
   setHTML("#rb", rows.length ? rows.map(card).join("") : !list.length ? empty("No orders yet", "Builder requests appear here.") : empty("Nothing matches", "Try another filter or search."));
 }
 function drawTodo() {
+  setHTML("#latest", list.length ? list.slice(-3).reverse().map(card).join("") : empty("No orders yet", "Builder requests appear here."));
   const n = f => list.filter(f), names = a => a.slice(0, 3).join(", ") + (a.length > 3 ? ` and ${a.length - 3} more` : "");
   const fresh = n(r => r.status === "New"), check = n(r => r.status === "Shot" || (r.status === "Accepted" && r.assign === "house"));
   const bad = pilots.filter(p => p.ok === false), orders = a => names(a.map(r => `R-${r.id} ${r.area}`));
@@ -185,7 +198,7 @@ function failed(sel, n, e) { if (!$(sel)._html) setHTML(sel, n ? `<tr><td colspa
 async function render() {
   drawLeads().catch(e => failed("#ld", 6, e));
   drawUsers().catch(e => failed("#ul", 5, e));
-  [list, pilots] = await Promise.all([api("requests"), api("pilots")]).catch(e => { failed("#rb", 0, e); failed("#todo", 0, e); failed("#pp", 7, e); failed("#sq", 5, e); throw e; });
+  [list, pilots] = await Promise.all([api("requests"), api("pilots")]).catch(e => { failed("#rb", 0, e); failed("#todo", 0, e); failed("#latest", 0, e); failed("#pp", 7, e); failed("#sq", 5, e); throw e; });
   renderPapers(); drawBoard(); drawDemand(); await renderShoots(); drawTodo();
   $("#k1").textContent = pilots.length;
   $("#k3").textContent = list.filter(r => !["Delivered", "Cancelled"].includes(r.status)).length;
