@@ -274,7 +274,7 @@
     }
     if (drawing) {
       (drawing.line ? L.polyline : L.polygon)(drawing.pts, { color: "#e11d48", interactive: false }).addTo(map.layer);
-      drawing.pts.forEach(p => L.circleMarker(p, { radius: 4, color: "#e11d48", fillColor: "#fff", fillOpacity: 1, interactive: false }).addTo(map.layer));
+      (drawing.pts.length > 40 ? [drawing.pts[0], drawing.pts[drawing.pts.length - 1]] : drawing.pts).forEach(p => L.circleMarker(p, { radius: 4, color: "#e11d48", fillColor: "#fff", fillOpacity: 1, interactive: false }).addTo(map.layer));
     }
   }
   map.on("zoomend", () => { if (!cmp) redraw(); });
@@ -304,7 +304,7 @@
         <span class="kind ${age}">${ICON[p.kind]}</span>
         <span class="txt"><strong>${esc(p.name)}</strong><small>${p.kind === "road" ? "Road" : "Site"} · ${esc(p.city)}${caps.length ? " · " + esc(day(caps.map(c => c.date).sort().pop())) : ""}</small></span>
         ${badge(age)}${bar(r)}<small class="amount">${r.text}</small><small class="pct">${r.pct}%</small></button></li>`;
-    }).join("") : `<li class="empty">${places.length ? "Nothing matches these filters." : "No roads or sites yet."}</li>`;
+    }).join("") : `<li class="empty">${places.length ? "Nothing matches these filters." : "No roads or sites yet."}${geoKey && $("q").value.trim() ? `<br><button class="btn sm findbtn" type="button" data-find="${esc($("q").value.trim())}">Look for “${esc($("q").value.trim())}” on the map</button>` : ""}</li>`;
   }
   const mine = c => me.role === "pilot" && c.pilot_name !== undefined && c.status === "pending";
   const capLine = c => `<div class="shoot"><div><b>${esc(day(c.date))}</b> ${c.status === "approved" ? "" : '<span class="badge warn">Waiting for approval</span>'}<small>${season(c.date)} · ${esc(c.pilot_name || "Pilot")}${c.note ? " · " + esc(c.note) : ""}</small></div><span>${c.status !== "approved" && isAdmin() ? `<button class="btn primary sm" data-approve="${esc(c.id)}">Approve</button> ` : ""}${isAdmin() || mine(c) ? `<button class="btn danger sm no" data-drop="${esc(c.id)}" aria-label="Delete shoot of ${esc(day(c.date))}">Delete</button>` : ""}</span></div>`;
@@ -500,29 +500,74 @@
     $("live").textContent = d.line ? `${n} point${n === 1 ? "" : "s"} · ${metres(G.length(d.pts))}` : `${n} point${n === 1 ? "" : "s"} · ${acres(G.area(d.pts))} acres`;
     $("undo").disabled = !n;
   }
+  /* Real streets and places, from OpenStreetMap data through Geoapify (the same key as the street map). */
+  const geoKey = typeof ZQ_GEOAPIFY_KEY === "string" ? ZQ_GEOAPIFY_KEY : "";
+  async function geo(path) {
+    const res = await fetch("https://api.geoapify.com/v1/" + path + "&apiKey=" + geoKey, { signal: AbortSignal.timeout ? AbortSignal.timeout(12000) : undefined });
+    if (!res.ok) throw new Error("map service");
+    return res.json();
+  }
+  const near = c => c[1].toFixed(6) + "," + c[0].toFixed(6);
+  async function route(a, b) {
+    const d = await geo(`routing?waypoints=${a[0]},${a[1]}|${b[0]},${b[1]}&mode=drive`);
+    const g = d.features && d.features[0] && d.features[0].geometry;
+    const pts = g ? (g.type === "MultiLineString" ? g.coordinates.flat() : g.coordinates).map(c => [+c[1].toFixed(6), +c[0].toFixed(6)]) : [];
+    if (pts.length < 2) throw new Error("no road");
+    // a wild detour means the two clicks are not joined by one street
+    if (G.length(pts) > 3 * G.dist(a, b) + 300) throw new Error("detour");
+    return pts;
+  }
+  async function findPlace(text) {
+    const q = String(text).trim(); if (!q) return;
+    if (!geoKey) return fail("Place search is not set up.");
+    try {
+      const d = await geo(`geocode/search?text=${encodeURIComponent(q)}&bias=proximity:${near([map.getCenter().lat, map.getCenter().lng])}&filter=countrycode:in&limit=1`);
+      const f = d.features && d.features[0];
+      if (!f) return fail(`No place found for "${q}".`);
+      map.setView([f.properties.lat, f.properties.lon], 16);
+      if ($("err")) $("err").textContent = f.properties.formatted || "";
+    } catch (_) { fail("Place search is unavailable right now."); }
+  }
+  async function addPoint(at) {
+    const d = drawing; if (!d || d.busy) return;
+    const last = d.pts[d.pts.length - 1];
+    let add = [at];
+    if (d.line && last && geoKey && $("follow") && $("follow").checked) {
+      d.busy = true; $("live").textContent = "Finding the road…";
+      try { add = (await route(last, at)).slice(1); $("err").textContent = ""; }
+      catch (_) { if (drawing === d) $("err").textContent = "No road found between those points, so a straight line was drawn."; }
+      d.busy = false;
+      if (drawing !== d) return;
+    }
+    d.steps.push(add.length); d.pts.push(...add); redraw(); live();
+  }
   function startDraw(kind) {
     const t = openTool();
     if (kind === "patch") t.innerHTML = `<h2>Draw the patch you shot</h2><label>Date flown<input type="date" id="ddate" value="${today()}" max="${today()}"></label><p>Click each corner on the map, or import an area.</p>`;
     else t.innerHTML = `<h2>Add road or site</h2><label>Name<input id="pname" maxlength="100"></label><label>Type<select id="pkind"><option value="site">Site (area)</option><option value="road">Road (line)</option></select></label>
-      <label>City<input id="pcity" maxlength="60" value="Hyderabad"></label><p>Click along the road or each corner of the site, or import a file.</p>`;
+      <label>City<input id="pcity" maxlength="60" value="Hyderabad"></label><label>Go to a street or area<input type="search" id="pfind" placeholder="Type, then press Enter" enterkeyhint="search"></label>
+      <label class="tick" id="followrow" hidden><input type="checkbox" id="follow" checked> Follow real roads between clicks</label>
+      <p>Click along the road or each corner of the site, or import a file.</p>`;
     t.insertAdjacentHTML("beforeend", `<label>Import KML or GeoJSON<input type="file" id="shape" accept=".kml,.geojson,.json"></label><p><b id="live"></b></p><p id="err" role="alert"></p><div class="row"><button class="btn primary pri" id="finish">Finish</button><button class="btn" id="undo">Undo point</button><button class="btn" id="cancel">Cancel</button></div>`);
-    setCompare(null); drawing = { kind, pts: [], line: false, place: sel }; redraw(); live();
+    setCompare(null); drawing = { kind, pts: [], steps: [], line: false, place: sel }; redraw(); live();
   }
-  map.on("click", e => { if (!drawing) return; drawing.pts.push([+e.latlng.lat.toFixed(6), +e.latlng.lng.toFixed(6)]); redraw(); live(); });
+  map.on("click", e => { if (drawing) addPoint([+e.latlng.lat.toFixed(6), +e.latlng.lng.toFixed(6)]); });
+  $("tool").addEventListener("keydown", e => { if (e.target.id === "pfind" && e.key === "Enter") { e.preventDefault(); findPlace(e.target.value); } });
   async function pickShape(f) {
     const d = drawing, s = await readShape(f);
     if (drawing !== d) return;
     if (d.kind === "patch" && s.type !== "polygon") throw new Error("This file holds a line. Use \"Upload flight file\" for a path.");
     if (d.kind === "place") {
-      d.line = s.type === "line"; $("pkind").value = d.line ? "road" : "site";
+      d.line = s.type === "line"; $("pkind").value = d.line ? "road" : "site"; $("followrow").hidden = !d.line || !geoKey;
       if (!$("pname").value && s.name) $("pname").value = s.name;
     }
-    d.pts = G.simplify(s.pts, d.kind === "place" ? 500 : 2000);
+    d.pts = G.simplify(s.pts, d.kind === "place" ? 500 : 2000); d.steps = d.pts.map(() => 1);
     $("err").textContent = d.pts.length < s.pts.length ? `Simplified from ${s.pts.length} to ${d.pts.length} points.` : "";
     redraw(); live(); fit(d.pts);
   }
   function finishDraw() {
-    const d = drawing; if (!d) return;
+    const d = drawing; if (!d || d.busy) return;
+    if (d.line && d.pts.length > 500) d.pts = G.simplify(d.pts, 500);
     const min = d.line ? 2 : 3, max = d.kind === "place" ? 500 : 2000;
     if (d.pts.length < min) return fail(`Click at least ${min} points.`);
     if (d.pts.length > max) return fail(`Too many points (${max} at most).`);
@@ -581,13 +626,14 @@
     renderList(); redraw();
     if (id !== "q" && !sel) fit(shown().flatMap(p => p.geometry));
   }));
-  $("list").addEventListener("click", e => { const b = e.target.closest("[data-i]"); if (b) select(places[+b.dataset.i]); });
+  $("list").addEventListener("click", e => { const f = e.target.closest("[data-find]"); if (f) return void findPlace(f.dataset.find); const b = e.target.closest("[data-i]"); if (b) select(places[+b.dataset.i]); });
   $("tool").addEventListener("change", async e => {
     try {
       const f = e.target.files && e.target.files[0];
       if (e.target.id === "file") { if (f) await pickFlight(f); }
       else if (e.target.id === "shape") { if (f) await pickShape(f); }
-      else if (e.target.id === "pkind" && drawing) { drawing.line = e.target.value === "road"; redraw(); live(); }
+      else if (e.target.id === "pkind" && drawing) { drawing.line = e.target.value === "road"; $("followrow").hidden = !drawing.line || !geoKey; redraw(); live(); }
+      else if (["follow", "pfind"].includes(e.target.id)) return;
       else preview();
     } catch (x) { fail(x.message); redraw(); }
   });
@@ -596,7 +642,7 @@
   $("tool").addEventListener("click", e => {
     const id = e.target.id;
     if (id === "cancel") { endTools(); redraw(); }
-    else if (id === "undo" && drawing) { drawing.pts.pop(); redraw(); live(); }
+    else if (id === "undo" && drawing && !drawing.busy) { drawing.pts.length -= drawing.steps.pop() || 1; redraw(); live(); }
     else if (id === "finish") finishDraw();
     else if (id === "usave" && upload) {
       const date = $("udate").value; if (!date) return fail("Enter the date flown."); if (date > today()) return fail("The date flown can't be in the future.");
