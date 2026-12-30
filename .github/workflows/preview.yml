@@ -53,4 +53,4 @@ jobs:
           if-no-files-found: ignore
       - name: Print map screenshots (test data only)
         if: always()
-        run: for f in shot-map.jpg shot-phone-map.jpg; do if [ -f $f ]; then base64 -w2000 $f | sed "s/^/IMG $f /"; fi; done
+        run: for f in shot-map.jpg shot-phone-map.jpg shot-spim.jpg shot-builder.jpg shot-home.jpg; do if [ -f $f ]; then base64 -w2000 $f | sed "s/^/IMG $f /"; fi; done

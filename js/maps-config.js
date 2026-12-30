@@ -31,3 +31,10 @@ if (ZQ_GEOAPIFY_KEY) {
     maxZoom: 19
   };
 }
+
+/* Calm light street style for the coverage map. */
+ZQ_MAPS.light = ZQ_GEOAPIFY_KEY ? {
+  url: "https://maps.geoapify.com/v1/tile/positron/{z}/{x}/{y}.png?apiKey=" + ZQ_GEOAPIFY_KEY,
+  attr: "Powered by <a href='https://www.geoapify.com/'>Geoapify</a> © <a href='https://www.openstreetmap.org/copyright'>OpenStreetMap</a> contributors",
+  maxZoom: 19
+} : ZQ_MAPS.osm;

@@ -10,7 +10,9 @@ Drone coverage marketplace. Static pages (no build step) with a small API in Clo
 ## Code
 - `functions/api/[[path]].js` API. `db/*.sql` database tables.
 - `js/maps-config.js` map tile links. The Geoapify key there is public, so restrict it to your site address.
-- `assets/` optional media, names in `ASSETS.md`. A missing file is hidden.
+- `css/ui.css` shared design system; `css/style.css` public site. `assets/fonts/` holds the Inter font (no external font service).
+- The public page requests no optional media. Map libraries load only when the coverage explorer is close to the screen.
+- `_headers` sets security and cache headers.
 
 ## Deploy
 A push to `main` runs `.github/workflows/deploy.yml`, which publishes the site **live**.

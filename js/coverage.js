@@ -41,7 +41,15 @@
   const dates = p => [...new Set(p.captures.map(c => c.date))].sort();
   const capsFor = (p, v) => v === "all" ? approved(p) : p.captures.filter(c => c.date === v);
   const sixAgo = new Date(); sixAgo.setMonth(sixAgo.getMonth() - 6);
-  const COLOUR = { recent: "#117a4d", mixed: "#117a4d", old: "#b26a00", none: "#a3123f" };
+  const COLOUR = { recent: "#0f8a57", mixed: "#0f8a57", old: "#c07400", none: "#b3123f" };
+  const LABEL = { recent: ["ok", "Recent"], mixed: ["warn", "Partly older"], old: ["warn", "Older"], none: ["mute", "Not shot"] };
+  const badge = age => `<span class="badge ${LABEL[age][0]}">${LABEL[age][1]}</span>`;
+  const day = d => { const t = new Date(d + "T00:00:00"); return isNaN(t) ? String(d) : t.toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" }); };
+  /* One bar: solid for recently shot ground, striped for ground last shot long ago. */
+  const bar = r => { const t = r.total || 1, old = Math.min(100, 100 * (r.older || 0) / t), now = Math.max(0, Math.min(100, 100 * r.done / t) - old);
+    return `<span class="bar" role="img" aria-label="${r.pct}% covered"><i style="width:${now}%"></i><i class="old" style="width:${old}%"></i></span>`; };
+  const ICON = { road: '<svg viewBox="0 0 24 24"><path d="M8 3L4 21M16 3l4 18M12 5v2M12 11v2M12 17v2"/></svg>', site: '<svg viewBox="0 0 24 24"><path d="M4 7l8-4 8 4v10l-8 4-8-4z"/></svg>' };
+  const phone = matchMedia("(max-width:760px)");
   const WORD = { recent: "● recent", mixed: "◧ partly older", old: "▨ older", none: "◌ not shot" };
   /* Judged on the ground covered: one new shoot doesn't make the rest of a place recent. */
   function ageOf(p, caps) {
@@ -80,11 +88,18 @@
     $("base").textContent = satellite ? "Street map" : "Satellite";
   }
   function makeMap(id) {
-    const map = L.map(id, { zoomSnap: .25 }).setView([17.3945, 78.335], 14);
+    const map = L.map(id, { zoomSnap: .25, zoomControl: false }).setView([17.3945, 78.335], 14);
     const t = c => L.tileLayer(c.url, { attribution: c.attr, maxZoom: c.maxZoom });
-    map.tiles = { street: t(ZQ_MAPS.osm), sat: t(ZQ_MAPS.sat) }; setBase(map);
+    map.tiles = { street: t(ZQ_MAPS.light || ZQ_MAPS.osm), sat: t(ZQ_MAPS.sat) };
+    let loaded = 0, failed = 0;
+    const street = map.tiles.street;
+    street.on("tileload", () => loaded++).on("tileerror", () => {
+      if (loaded || ++failed !== 4) return;
+      map.removeLayer(street); map.tiles.street = t(ZQ_MAPS.osm); if (!satellite) map.tiles.street.addTo(map);
+    });
+    setBase(map);
     map.layer = L.layerGroup().addTo(map);
-    L.control.scale({ imperial: false }).addTo(map);
+    L.control.scale({ imperial: false, position: "bottomright" }).addTo(map);
     return map;
   }
   const map = makeMap("map"); let map2 = null, syncing = false;
@@ -122,23 +137,27 @@
       pick(L.polygon(c.footprint, { stroke: pending, color: "#475569", weight: 1, dashArray: "2 5", fillRule: "nonzero", fillColor: pending ? "#64748b" : colour, fillOpacity: .14 }));
     });
     if (p.kind === "site") {
-      pick(L.polygon(p.geometry, { stroke: false, fillColor: age === "old" ? "url(#p-old)" : colour, fillOpacity: age === "none" ? 0 : age === "old" ? 1 : .55 }));
+      pick(L.polygon(p.geometry, { stroke: false, fillColor: age === "old" ? "url(#p-old)" : colour, fillOpacity: age === "none" ? 0 : age === "old" ? 1 : .42 }));
       if (age !== "old" && r.stale.length) pick(L.polygon(r.stale.map(g => [g]), { stroke: false, fillColor: "url(#p-old)", fillOpacity: 1 }));
       if (r.gaps.length) pick(L.polygon(r.gaps.map(g => [g]), { stroke: false, fillColor: "url(#p-gap)", fillOpacity: 1 }));
-      pick(L.polygon(p.geometry, { fill: false, color: sel === p ? "#000" : "#0b2545", weight: sel === p ? 4 : 2 }));
+      pick(L.polygon(p.geometry, { fill: false, color: "#fff", weight: sel === p ? 7 : 5 }));
+      pick(L.polygon(p.geometry, { fill: false, color: "#0b1b2e", weight: sel === p ? 3 : 1.5 }));
     } else {
+      const wide = sel === p;
+      // casings first, so joins between covered and missing pieces stay clean
+      r.pieces.forEach(s => { if (s.covered) line(s.pts, { color: "#0b1b2e", opacity: wide ? .9 : .45, weight: wide ? 15 : 12, lineCap: "round" }); });
+      r.pieces.forEach(s => line(s.pts, { color: "#fff", weight: s.covered ? (wide ? 12 : 10) : 9, lineCap: s.covered ? "round" : "butt" }));
       r.pieces.forEach(s => {
         if (s.covered) {
-          line(s.pts, { color: sel === p ? "#000" : "#0b2545", weight: sel === p ? 14 : 11 });
-          line(s.pts, { color: s.old ? COLOUR.old : COLOUR.recent, weight: 8 });
-          if (s.old) line(s.pts, { color: "#fff", weight: 8, dashArray: "3 11" });
-        } else {
-          line(s.pts, { color: "#fff", weight: 9 });
-          line(s.pts, { color: "#a3123f", weight: 5, dashArray: "7 7" });
-        }
+          line(s.pts, { color: s.old ? COLOUR.old : COLOUR.recent, weight: wide ? 8 : 7, lineCap: "round" });
+          if (s.old) line(s.pts, { color: "#fff", weight: wide ? 8 : 7, dashArray: "3 11" });
+        } else line(s.pts, { color: COLOUR.none, weight: 5, dashArray: "7 7" });
       });
     }
-    if (detail) caps.forEach(c => { if (c.path && c.path.length > 1) { L.polyline(c.path, { color: "#5b21b6", weight: 2, interactive: false }).addTo(m.layer); arrows(m, c.path); } });
+    if (detail) caps.forEach(c => { if (c.path && c.path.length > 1) {
+      L.polyline(c.path, { color: "#fff", weight: 4, opacity: .8, interactive: false }).addTo(m.layer);
+      L.polyline(c.path, { color: "#5b21b6", weight: 2, interactive: false }).addTo(m.layer); arrows(m, c.path);
+    } });
   }
 
   function drawPins(m, list) {
@@ -153,7 +172,7 @@
       let cls, mark, label;
       if (one) {
         const caps = approved(one), r = measure(one, caps);
-        cls = ageOf(one, caps); mark = one.kind === "road" ? "R" : "A";
+        cls = ageOf(one, caps); mark = ICON[one.kind];
         label = (one.kind === "road" ? `${km(r.done)}/${km(r.total)} km` : `${acres(r.done)} ac · ${r.pct}%`) + (cls === "mixed" ? " · part older" : cls === "old" ? " · older" : "");
       } else {
         const roads = g.items.filter(p => p.kind === "road").reduce((s, p) => s + measure(p, approved(p)).done, 0);
@@ -163,7 +182,7 @@
       }
       const at = one ? centre(one) : L.latLngBounds(g.items.map(centre)).getCenter();
       L.marker(at, { title: one ? `${one.name} (${WORD[cls].slice(2)})` : `${g.items.length} places`, icon: L.divIcon({ className: "pin " + cls, html: `<i>${mark}</i><b>${label}</b>`, iconSize: [110, 44] }) })
-        .on("click", () => { if (one) select(one, true); else m.fitBounds(L.latLngBounds(g.items.flatMap(p => p.geometry)), { padding: [60, 60], maxZoom: 16 }); })
+        .on("click", () => { if (one) select(one, true); else m.fitBounds(L.latLngBounds(g.items.flatMap(p => p.geometry)), { ...pad(), maxZoom: 16 }); })
         .addTo(m.layer);
     });
   }
@@ -189,7 +208,14 @@
     }
   }
   map.on("zoomend", () => { if (!cmp) redraw(); });
-  const fit = pts => { if (pts.length) map.fitBounds(L.latLngBounds(pts), { padding: [50, 50], maxZoom: 17, animate: false }); };
+  /* keep what we zoom to clear of the floating panel (or the sheet on a phone) */
+  function pad() {
+    if (cmp) return { padding: [30, 30] };
+    if (phone.matches) return { paddingTopLeft: [30, 60], paddingBottomRight: [70, Math.min($("panel").offsetHeight, innerHeight * .55) + 24] };
+    const left = document.body.classList.contains("collapsed") ? 40 : $("panel").offsetWidth + 56;
+    return { paddingTopLeft: [left, 70], paddingBottomRight: [90, 60] };
+  }
+  const fit = pts => { if (pts.length) map.fitBounds(L.latLngBounds(pts), { ...pad(), maxZoom: 17, animate: false }); };
 
   // ---------- panel ----------
   function renderFilters() {
@@ -200,21 +226,25 @@
     const list = shown();
     const sum = k => list.filter(p => p.kind === k).reduce((s, p) => { const r = measure(p, approved(p)); return [s[0] + r.done, s[1] + r.total]; }, [0, 0]);
     const road = sum("road"), site = sum("site");
-    $("totals").innerHTML = `<b>${list.length}</b> place${list.length === 1 ? "" : "s"} · roads <b>${km(road[0])}</b> of ${km(road[1])} km · sites <b>${acres(site[0])}</b> of ${acres(site[1])} acres covered`;
+    const stat = (label, x, unit, fmt) => `<div class="stat"><small>${label}</small><b>${fmt(x[0])}<span> ${unit}</span></b><small>of ${fmt(x[1])} ${unit}</small></div>`;
+    $("totals").innerHTML = `<div class="stat"><small>Places</small><b>${list.length}</b><small>shown</small></div>${stat("Roads covered", road, "km", km)}${stat("Sites covered", site, "acres", acres)}`;
     $("list").innerHTML = list.length ? list.map(p => {
-      const caps = approved(p), r = measure(p, caps);
-      return `<li><button data-i="${places.indexOf(p)}" aria-pressed="${sel === p}"><span>${p.kind === "road" ? "Road" : "Site"} · ${esc(p.name)}<br><small>${esc(p.city)} · ${WORD[ageOf(p, caps)]}${caps.length ? " · " + esc(caps.map(c => c.date).sort().pop()) : ""}</small></span><small>${r.text}<br>${r.pct}%</small></button></li>`;
-    }).join("") : `<li class="muted">${places.length ? "Nothing matches these filters." : "No roads or sites yet."}</li>`;
+      const caps = approved(p), r = measure(p, caps), age = ageOf(p, caps);
+      return `<li><button data-i="${places.indexOf(p)}" aria-pressed="${sel === p}">
+        <span class="kind ${age}">${ICON[p.kind]}</span>
+        <span class="txt"><strong>${esc(p.name)}</strong><small>${p.kind === "road" ? "Road" : "Site"} · ${esc(p.city)}${caps.length ? " · " + esc(day(caps.map(c => c.date).sort().pop())) : ""}</small></span>
+        ${badge(age)}${bar(r)}<small class="amount">${r.text}</small><small class="pct">${r.pct}%</small></button></li>`;
+    }).join("") : `<li class="empty">${places.length ? "Nothing matches these filters." : "No roads or sites yet."}</li>`;
   }
   const mine = c => me.role === "pilot" && c.pilot_name !== undefined && c.status === "pending";
-  const capLine = c => `<div class="shoot"><small>${esc(c.date)} · ${season(c.date)} · ${esc(c.pilot_name || "Pilot")}${c.status === "approved" ? "" : " · <b>waiting for approval</b>"}${c.note ? " · " + esc(c.note) : ""}</small><span>${c.status !== "approved" && isAdmin() ? `<button data-approve="${esc(c.id)}">Approve</button> ` : ""}${isAdmin() || mine(c) ? `<button class="no" data-drop="${esc(c.id)}" aria-label="Delete shoot of ${esc(c.date)}">Delete</button>` : ""}</span></div>`;
-  const ask = (p, id, what, label, cls) => asked.has(p.id + "|" + what) ? `<button disabled>${demo ? "Requested (sample, nothing sent)" : "Request sent to SPIM"}</button>` : `<button class="${cls}" id="${id}">${label}</button>`;
+  const capLine = c => `<div class="shoot"><div><b>${esc(day(c.date))}</b> ${c.status === "approved" ? "" : '<span class="badge warn">Waiting for approval</span>'}<small>${season(c.date)} · ${esc(c.pilot_name || "Pilot")}${c.note ? " · " + esc(c.note) : ""}</small></div><span>${c.status !== "approved" && isAdmin() ? `<button class="btn primary sm" data-approve="${esc(c.id)}">Approve</button> ` : ""}${isAdmin() || mine(c) ? `<button class="btn danger sm no" data-drop="${esc(c.id)}" aria-label="Delete shoot of ${esc(day(c.date))}">Delete</button>` : ""}</span></div>`;
+  const ask = (p, id, what, label, cls) => asked.has(p.id + "|" + what) ? `<button class="btn" disabled>${demo ? "Requested (sample, nothing sent)" : "Request sent to SPIM"}</button>` : `<button class="btn ${cls}" id="${id}">${label}</button>`;
   const picSrc = x => x.src || "/api/previews/" + encodeURIComponent(x.id);
   function picsHtml(p, hasShoot) {
     const list = p.previews || [], admin = isAdmin();
     if (!list.length && !admin && !hasShoot) return "";
     const mineNow = pic.id === p.id;
-    return `<h3>Preview pictures</h3>${list.length ? `<div class="pics">${list.map((x, i) => `<figure><button class="thumb" data-pic="${esc(x.id)}" aria-label="Enlarge preview ${i + 1} of ${esc(p.name)}"><img src="${esc(picSrc(x))}" alt="Preview ${i + 1} of ${esc(p.name)}" loading="lazy"></button>${admin ? `<button class="no" data-unpic="${esc(x.id)}" aria-label="Remove preview ${i + 1}"${pic.busy ? " disabled" : ""}>Remove</button>` : ""}</figure>`).join("")}</div>` : `<p class="muted">No preview pictures yet.</p>`}
+    return `<h3>Preview pictures</h3>${list.length ? `<div class="pics">${list.map((x, i) => `<figure><button class="thumb" data-pic="${esc(x.id)}" aria-label="Enlarge preview ${i + 1} of ${esc(p.name)}"><img src="${esc(picSrc(x))}" alt="Preview ${i + 1} of ${esc(p.name)}" loading="lazy"></button>${admin ? `<button class="btn danger sm no" data-unpic="${esc(x.id)}" aria-label="Remove preview ${i + 1}"${pic.busy ? " disabled" : ""}>Remove</button>` : ""}</figure>`).join("")}</div>` : `<p class="muted">No preview pictures yet.</p>`}
       ${admin ? list.length < 4 ? `<label>Add a picture (JPG, PNG or WebP, up to 4)<input type="file" id="padd" accept="image/jpeg,image/png,image/webp"${pic.busy ? " disabled" : ""}></label>` : `<p class="muted">4 of 4 pictures. Remove one to add another.</p>` : ""}
       <p id="perr" role="status">${pic.busy && mineNow ? "Working…" : mineNow ? esc(pic.msg) : ""}</p>`;
   }
@@ -248,61 +278,78 @@
     pic = { id: place.id, busy: false, msg }; render();
   }
   function renderInfo() {
-    const p = sel; if (!p) { $("info").textContent = "Pick a road or site on the map or in the list."; return; }
-    const ds = dates(p), caps = capsFor(p, view), r = measure(p, caps), all = measure(p, approved(p));
+    const p = sel, box = $("info"), open = !!p;
+    document.body.classList.toggle("detail", open); box.hidden = !open; $("browse").hidden = open;
+    if (!open) { box.innerHTML = ""; return; }
+    const ds = dates(p), caps = capsFor(p, view), r = measure(p, caps), all = measure(p, approved(p)), age = ageOf(p, caps);
+    const top = `<div class="dtop"><button class="back" id="tolist" type="button"><svg viewBox="0 0 24 24"><path d="M15 6l-6 6 6 6"/></svg>All places</button><button class="btn sm" id="share" type="button">Copy link</button></div>
+      <div class="dname"><h2>${esc(p.name)}</h2>${badge(age)}</div><p class="sub">${p.kind === "road" ? "Road" : "Site"} · ${esc(p.city)}</p>`;
     let body;
     if (cmp) {
-      const opt = v => ds.map(d => `<option value="${esc(d)}"${d === v ? " selected" : ""}>${esc(d)} · ${season(d)}</option>`).join("");
+      const opt = v => ds.map(d => `<option value="${esc(d)}"${d === v ? " selected" : ""}>${esc(day(d))} · ${season(d)}</option>`).join("");
       const a = measure(p, capsFor(p, cmp[0])), b = measure(p, capsFor(p, cmp[1])), diff = b.done - a.done;
-      body = `<div class="row"><select id="d0" aria-label="First date">${opt(cmp[0])}</select><select id="d1" aria-label="Second date">${opt(cmp[1])}</select></div>
-        <p>First: <b>${a.text}</b> (${a.pct}%)<br>Second: <b>${b.text}</b> (${b.pct}%)</p><p>${diff >= 0 ? "+" : "−"}${p.kind === "road" ? km(Math.abs(diff)) + " km" : acres(Math.abs(diff)) + " acres"} on the second date</p>
-        <p><small>Compare like with like: same route, height, camera angle and time of day.</small></p><button id="cmp">Close compare</button>`;
+      body = `<h3>Compare two dates</h3><div class="pair"><label>Left map<select id="d0" aria-label="First date">${opt(cmp[0])}</select></label><label>Right map<select id="d1" aria-label="Second date">${opt(cmp[1])}</select></label></div>
+        <div class="pair">${[a, b].map((x, i) => `<div class="stat"><small>${i ? "Second" : "First"}</small><b>${x.pct}%</b><small>${x.text}</small>${bar(x)}</div>`).join("")}</div>
+        <p class="diff">${diff >= 0 ? "+" : "−"}${p.kind === "road" ? km(Math.abs(diff)) + " km" : acres(Math.abs(diff)) + " acres"} on the second date</p>
+        <p class="hint">Compare like with like: same route, height, camera angle and time of day.</p><button class="btn" id="cmp">Close compare</button>`;
     } else {
       let gaps = "";
       if (p.kind === "road") {
         const g = gapsOf(r);
-        gaps = g.length ? `<h3>Gaps (tap to see)</h3><div class="row">${g.map((x, i) => `<button data-gap="${i}">Gap ${i + 1} · ${metres(x.m)}</button>`).join("")}</div>` : `<p>No gaps along this road.</p>`;
-      } else if (r.total - r.done > 40) gaps = `<p>Not covered: <b>${acres(r.total - r.done)} acres</b> (crossed on the map).</p>`;
+        gaps = g.length ? `<h3>Gaps · tap to see</h3><div class="chips">${g.map((x, i) => `<button class="chip gap" data-gap="${i}">Gap ${i + 1} · ${metres(x.m)}</button>`).join("")}</div>` : `<p class="good">No gaps along this road.</p>`;
+      } else if (r.total - r.done > 40) gaps = `<p class="bad">Not covered: <b>${acres(r.total - r.done)} acres</b> (crossed on the map).</p>`;
       const builder = demo || me.role === "builder", hasShoot = approved(p).length > 0;
-      body = `<p><small>${p.kind === "road" ? "Road" : "Site"} · ${esc(p.city)}</small></p>
-        <p><b>${r.text}</b> covered, ${r.pct}% (approximate)${r.older > (p.kind === "road" ? 40 : 200) ? `<br><small>${p.kind === "road" ? km(r.older) + " km" : acres(r.older) + " acres"} of this was last shot over 6 months ago.</small>` : ""}</p>
-        ${ds.length ? `<div class="row">${["all", ...ds].map(d => `<button data-d="${esc(d)}" aria-pressed="${view === d}">${d === "all" ? "All approved" : esc(d) + " · " + season(d)}</button>`).join("")}</div>` : ""}
+      const actions = builder ? `${hasShoot ? ask(p, "req", "Existing tour", "Request this tour", "primary") : ""}${all.pct < 100 ? ask(p, "reshoot", "New shoot of gaps", hasShoot ? "Request a shoot of the gaps" : "Request a shoot", hasShoot ? "" : "primary") : ""}` : "";
+      const tools = canShoot() ? `<button class="btn" id="srt">Upload flight file</button><button class="btn" id="patch">Draw covered patch</button>` : "";
+      body = `<div class="figure"><b>${r.pct}<span>%</span></b><p>${r.text} covered<small>approximate</small></p></div>${bar(r)}
+        ${r.older > (p.kind === "road" ? 40 : 200) ? `<p class="stale">${p.kind === "road" ? km(r.older) + " km" : acres(r.older) + " acres"} of this was last shot over 6 months ago.</p>` : ""}
+        ${ds.length ? `<h3>Dates shot</h3><div class="chips timeline">${["all", ...ds].map(d => `<button class="chip" data-d="${esc(d)}" aria-pressed="${view === d}">${d === "all" ? "All approved" : `${esc(day(d))}<small>${season(d)}</small>`}</button>`).join("")}</div>` : ""}
+        ${ds.length > 1 ? `<button class="btn sm" id="cmp">Compare two dates</button>` : ""}
         ${gaps}
-        <h3>Shoots</h3>${(view === "all" ? p.captures : caps).slice().sort((a, b) => b.date.localeCompare(a.date)).map(capLine).join("") || "<p>Not shot yet.</p>"}
-        ${ds.length > 1 ? `<div class="row"><button id="cmp">Compare two dates</button></div>` : ""}
         ${picsHtml(p, hasShoot)}
-        ${builder ? `<div class="row">${hasShoot ? ask(p, "req", "Existing tour", "Request this tour", "pri") : ""}${all.pct < 100 ? ask(p, "reshoot", "New shoot of gaps", hasShoot ? "Request a shoot of the gaps" : "Request a shoot", "") : ""}</div>` : ""}
-        ${canShoot() ? `<div class="row"><button id="srt">Upload flight file</button><button id="patch">Draw covered patch</button></div>` : ""}
-        <div class="row"><button id="share">Copy link</button>${isAdmin() ? `<button id="rename">Rename</button><button class="no" id="remove">Delete place</button>` : ""}</div>`;
+        <h3>Shoots</h3>${(view === "all" ? p.captures : caps).slice().sort((a, b) => b.date.localeCompare(a.date)).map(capLine).join("") || `<p class="hint">Not shot yet.</p>`}
+        ${isAdmin() ? `<div class="manage"><button class="btn sm" id="rename">Rename</button><button class="btn sm danger no" id="remove">Delete place</button></div>` : ""}
+        ${actions || tools ? `<div class="actions">${actions}${tools}</div>` : ""}`;
     }
-    $("info").innerHTML = `<h2>${esc(p.name)}</h2>${body}`;
+    const scroller = box.parentElement, at = box.dataset.place === String(p.id) ? scroller.scrollTop : 0;
+    box.innerHTML = top + body; box.dataset.place = p.id; scroller.scrollTop = at;
   }
   function render() { renderFilters(); renderList(); renderInfo(); redraw(); }
 
   function setHash() { history.replaceState(null, "", sel ? "#place=" + sel.id : location.pathname + location.search); }
   function select(p, zoom = true) {
     endTools(); sel = p; view = "all"; setCompare(null); setHash(); render();
+    if (phone.matches) sheet("half"); else collapse(false);
     if (zoom) fit(p.geometry);
-    if (matchMedia("(max-width:760px)").matches) scrollTo(0, 0);
   }
   function showAll() {
     endTools(); sel = null; view = "all"; setCompare(null); setHash();
     $("q").value = ""; $("fcity").value = ""; $("ftype").value = ""; $("fage").value = "";
     render(); fit(places.flatMap(p => p.geometry));
   }
+  function back() { endTools(); sel = null; view = "all"; setCompare(null); setHash(); render(); fit(shown().flatMap(p => p.geometry)); }
   function setCompare(c) {
-    cmp = c; gapMark = null;
+    cmp = c; gapMark = null; document.body.classList.toggle("comparing", !!c);
     $("pane2").hidden = !c; $("labelA").hidden = !c;
     if (c) {
       if (!map2) { map2 = makeMap("map2"); sync(map, map2); sync(map2, map); }
-      $("labelA").textContent = `${c[0]} · ${season(c[0])}`; $("labelB").textContent = `${c[1]} · ${season(c[1])}`;
+      $("labelA").textContent = `${day(c[0])} · ${season(c[0])}`; $("labelB").textContent = `${day(c[1])} · ${season(c[1])}`;
     }
     map.invalidateSize();
     if (c) { map2.invalidateSize(); fit(sel.geometry); map2.setView(map.getCenter(), map.getZoom(), { animate: false }); }
   }
 
-  function note(msg) { $("tool").hidden = false; $("tool").textContent = msg; }
-  function endTools() { drawing = null; upload = null; gapMark = null; $("tool").hidden = true; $("tool").innerHTML = ""; }
+  let toastTimer = 0;
+  function note(msg) {
+    clearTimeout(toastTimer); const t = $("tool"); t.className = "toast"; t.setAttribute("role", "status"); t.hidden = false; t.textContent = msg;
+    toastTimer = setTimeout(() => { if (t.className === "toast") t.hidden = true; }, 8000);
+  }
+  function openTool() {
+    endTools(); const t = $("tool"); t.className = "sheetform"; t.removeAttribute("role"); t.hidden = false; document.body.classList.add("tooling");
+    if (phone.matches) sheet("half"); else collapse(false);
+    return t;
+  }
+  function endTools() { drawing = null; upload = null; gapMark = null; clearTimeout(toastTimer); document.body.classList.remove("tooling"); $("tool").hidden = true; $("tool").innerHTML = ""; }
   function fail(msg) { const el = $("err"); if (el) el.textContent = msg; else note(msg); }
   async function reload(keep) {
     places = await api("places"); cache = new Map();
@@ -330,7 +377,7 @@
 
   // ---------- flight file upload ----------
   function openUpload() {
-    endTools(); const t = $("tool"); t.hidden = false;
+    const t = openTool();
     t.innerHTML = `<h2>Upload flight file for ${esc(sel.name)}</h2>
       <label>DJI .SRT, or a KML / GeoJSON line<input type="file" id="file" accept=".srt,.SRT,.kml,.geojson,.json"></label>
       <div id="fields" hidden><label>Date flown<input type="date" id="udate" max="${today()}"></label>
@@ -339,7 +386,7 @@
       <label>Camera tilt from straight down (degrees)<input type="number" id="tilt" min="0" max="80" value="0"></label>
       <label>Note<input id="unote" maxlength="500"></label></div>
       <p id="sum" class="muted"></p><p><small>The red area is approximate: it assumes flat ground and a camera facing the way the drone flies.</small></p>
-      <p id="err" role="alert"></p><div class="row"><button class="pri" id="usave" disabled>Save</button><button id="cancel">Cancel</button></div>`;
+      <p id="err" role="alert"></p><div class="row"><button class="btn primary pri" id="usave" disabled>Save</button><button class="btn" id="cancel">Cancel</button></div>`;
     redraw();
   }
   function preview() {
@@ -374,11 +421,11 @@
     $("undo").disabled = !n;
   }
   function startDraw(kind) {
-    endTools(); const t = $("tool"); t.hidden = false;
+    const t = openTool();
     if (kind === "patch") t.innerHTML = `<h2>Draw the patch you shot</h2><label>Date flown<input type="date" id="ddate" value="${today()}" max="${today()}"></label><p>Click each corner on the map, or import an area.</p>`;
     else t.innerHTML = `<h2>Add road or site</h2><label>Name<input id="pname" maxlength="100"></label><label>Type<select id="pkind"><option value="site">Site (area)</option><option value="road">Road (line)</option></select></label>
       <label>City<input id="pcity" maxlength="60" value="Hyderabad"></label><p>Click along the road or each corner of the site, or import a file.</p>`;
-    t.insertAdjacentHTML("beforeend", `<label>Import KML or GeoJSON<input type="file" id="shape" accept=".kml,.geojson,.json"></label><p><b id="live"></b></p><p id="err" role="alert"></p><div class="row"><button class="pri" id="finish">Finish</button><button id="undo">Undo point</button><button id="cancel">Cancel</button></div>`);
+    t.insertAdjacentHTML("beforeend", `<label>Import KML or GeoJSON<input type="file" id="shape" accept=".kml,.geojson,.json"></label><p><b id="live"></b></p><p id="err" role="alert"></p><div class="row"><button class="btn primary pri" id="finish">Finish</button><button class="btn" id="undo">Undo point</button><button class="btn" id="cancel">Cancel</button></div>`);
     setCompare(null); drawing = { kind, pts: [], line: false, place: sel }; redraw(); live();
   }
   map.on("click", e => { if (!drawing) return; drawing.pts.push([+e.latlng.lat.toFixed(6), +e.latlng.lng.toFixed(6)]); redraw(); live(); });
@@ -412,10 +459,40 @@
     }, "Added");
   }
   function openRename() {
-    endTools(); const t = $("tool"); t.hidden = false;
+    const t = openTool();
     t.innerHTML = `<h2>Rename</h2><label>Name<input id="rname" maxlength="100" value="${esc(sel.name)}"></label><label>City<input id="rcity" maxlength="60" value="${esc(sel.city)}"></label>
-      <p id="err" role="alert"></p><div class="row"><button class="pri" id="rsave">Save</button><button id="cancel">Cancel</button></div>`;
+      <p id="err" role="alert"></p><div class="row"><button class="btn primary pri" id="rsave">Save</button><button class="btn" id="cancel">Cancel</button></div>`;
   }
+
+  // ---------- panel size ----------
+  const SHEET = { peek: () => 172, half: () => Math.round(innerHeight * .55), full: () => Math.round(innerHeight * .92) };
+  function sheet(state) {
+    document.body.dataset.sheet = state;
+    document.documentElement.style.setProperty("--sheet", SHEET[state]() + "px");
+  }
+  function collapse(yes) { document.body.classList.toggle("collapsed", yes); $("expand").hidden = !yes; }
+  $("collapse").onclick = () => collapse(true);
+  $("expand").onclick = () => collapse(false);
+  (function () {
+    const grip = $("grip"); let from = null, moved = false;
+    grip.addEventListener("pointerdown", e => { from = { y: e.clientY, h: $("panel").offsetHeight }; moved = false; grip.setPointerCapture(e.pointerId); });
+    grip.addEventListener("pointermove", e => {
+      if (!from) return; const d = from.y - e.clientY; if (Math.abs(d) > 6) moved = true;
+      if (moved) { document.body.classList.add("dragging"); document.documentElement.style.setProperty("--sheet", Math.max(120, Math.min(innerHeight * .94, from.h + d)) + "px"); }
+    });
+    const end = () => {
+      if (!from) return; from = null; document.body.classList.remove("dragging"); if (!moved) return;
+      const h = $("panel").offsetHeight; sheet(Object.keys(SHEET).sort((a, b) => Math.abs(SHEET[a]() - h) - Math.abs(SHEET[b]() - h))[0]);
+    };
+    grip.addEventListener("pointerup", end); grip.addEventListener("pointercancel", end);
+    grip.addEventListener("click", () => { if (moved) return void (moved = false); sheet({ peek: "half", half: "full", full: "peek" }[document.body.dataset.sheet] || "half"); });
+    addEventListener("resize", () => sheet(document.body.dataset.sheet || "half"));
+    sheet("half");
+    if (!phone.matches) $("legend").open = true;
+  })();
+  $("q").addEventListener("focus", () => { if (phone.matches) sheet("full"); });
+  $("zin").onclick = () => map.zoomIn(1);
+  $("zout").onclick = () => map.zoomOut(1);
 
   // ---------- events ----------
   $("add").onclick = () => startDraw("place");
@@ -434,6 +511,8 @@
       else preview();
     } catch (x) { fail(x.message); redraw(); }
   });
+  // update as you type, so the form doesn't shift just as Save is being clicked
+  $("tool").addEventListener("input", e => { if (["h", "fov", "tilt"].includes(e.target.id)) preview(); });
   $("tool").addEventListener("click", e => {
     const id = e.target.id;
     if (id === "cancel") { endTools(); redraw(); }
@@ -465,7 +544,8 @@
     const b = e.target.closest("button"); if (!b || !sel) return;
     const p = sel;
     if (b.dataset.d) { view = b.dataset.d; gapMark = null; render(); }
-    else if (b.dataset.gap) { const g = gapsOf(measure(p, capsFor(p, view)))[+b.dataset.gap]; if (g) { gapMark = g.pts; fit(g.pts); redraw(); if (matchMedia("(max-width:760px)").matches) scrollTo(0, 0); } }
+    else if (b.dataset.gap) { const g = gapsOf(measure(p, capsFor(p, view)))[+b.dataset.gap]; if (g) { gapMark = g.pts; if (phone.matches) sheet("half"); fit(g.pts); redraw(); } }
+    else if (b.id === "tolist") back();
     else if (b.id === "cmp") { if (cmp) setCompare(null); else { endTools(); const d = dates(p); setCompare([d[d.length - 2], d[d.length - 1]]); } render(); }
     else if (b.id === "srt") openUpload();
     else if (b.id === "patch") startDraw("patch");

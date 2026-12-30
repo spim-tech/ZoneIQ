@@ -5,7 +5,6 @@
   const state = { city: "Hyderabad", filter: "all", view: "map", selected: null, picked: new Set(), q: "", base: "dark" };
   const COLORS = { available: "#34D399", partial: "#F5B84B", none: "#7C8CA3" };
   const fmt = (d) => d ? new Date(d).toLocaleDateString("en-IN", { day: "2-digit", month: "short", year: "numeric" }) : "No shoot yet";
-  const slug = (a) => a.area.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
 
   const tabsEl = $("#city-tabs"), tbody = $("#area-body"), preview = $("#preview");
   let map, cluster, circles, markers = {}, tiles = {};
@@ -53,7 +52,7 @@
   }
   function renderPreview() {
     const a = state.selected;
-    if (!a) { preview.innerHTML = `<div class="pv-body"><span class="eyebrow">Choose an area</span><h3>Select a hotspot or a row</h3></div>`; return; }
+    if (!a) { preview.innerHTML = `<span class="eyebrow">Choose an area</span><h3>Select a hotspot or a row</h3>`; return; }
     let actions, callout = "";
     if (a.status === "available") {
       actions = `<button class="pill" data-act="use">Use existing</button>`;
@@ -64,36 +63,27 @@
       actions = `<button class="pill" data-act="new">Request new shoot</button>`;
       callout = `<div class="callout">${a.demandCount} builders asked for this area · ${a.pilotsNearby} pilot${a.pilotsNearby === 1 ? "" : "s"} within 50 km</div>`;
     }
-    const s = slug(a);
     preview.innerHTML = `
-      <div class="pv-img">
-        <img src="assets/area-${s}.jpg" alt="Illustrative preview of ${a.area}" onerror="this.remove()">
-        <video muted loop playsinline autoplay poster="assets/area-${s}.jpg" onerror="this.remove()"><source src="assets/area-${s}.mp4" type="video/mp4" onerror="this.parentNode.remove()"></video>
-        <span class="illus">Illustrative</span>
-        <span class="tag">${a.area} · ${a.city}</span>
-      </div>
-      <div class="pv-body">
-        <span class="eyebrow">${a.city}</span>
-        <h3>${a.area}</h3>
-        <span class="chip s-${a.status}">${D.statusLabel[a.status]}</span>
-        <dl>
-          <dt>Latest shoot</dt><dd>${fmt(a.lastShot)}</dd>
-          <dt>Content</dt><dd>${a.types.length ? a.types.join(", ") : "None yet"}</dd>
-          <dt>Pilots available</dt><dd>${a.pilotsNearby}</dd>
-          <dt>Hosting</dt><dd>${a.hosting ? (a.hosting === "Platform" ? "Platform-hosted" : "Self-hosted by pilot") : "—"}</dd>
-          <dt>Demand</dt><dd>${a.demandCount} builder requests</dd>
-        </dl>
-        ${callout}
-        <div class="pv-actions">${actions}</div>
-        <p class="fake-note">Prototype data is fictional. Real previews come from real pilot shoots.</p>
-      </div>`;
+      <span class="eyebrow">${a.city} · sample</span>
+      <h3>${a.area}</h3>
+      <span class="chip s-${a.status}">${D.statusLabel[a.status]}</span>
+      <dl>
+        <dt>Latest shoot</dt><dd>${fmt(a.lastShot)}</dd>
+        <dt>Content</dt><dd>${a.types.length ? a.types.join(", ") : "None yet"}</dd>
+        <dt>Pilots available</dt><dd>${a.pilotsNearby}</dd>
+        <dt>Hosting</dt><dd>${a.hosting ? (a.hosting === "Platform" ? "Platform-hosted" : "Self-hosted by pilot") : "—"}</dd>
+        <dt>Demand</dt><dd>${a.demandCount} builder requests</dd>
+      </dl>
+      ${callout}
+      <div class="pv-actions">${actions}</div>
+      <p class="fake-note">Sample data, not real availability.</p>`;
   }
 
   // ---------- map ----------
   const iconFor = (a, sel) => zqIcon(a, sel);
 
   function initMap() {
-    if (!window.L) { $("#map").innerHTML = "<p style='padding:20px;color:#fff'>Map library failed to load (check internet).</p>"; return; }
+    $("#map").textContent = "";
     map = L.map("map", { zoomSnap: .25, scrollWheelZoom: false }).setView(D.cityCenters[state.city], 11);
     tiles.dark = L.tileLayer(ZQ_MAPS.dark.url, { attribution: ZQ_MAPS.dark.attr, maxZoom: ZQ_MAPS.dark.maxZoom }).addTo(map);
     tiles.sat = L.tileLayer(ZQ_MAPS.sat.url, { attribution: ZQ_MAPS.sat.attr, maxZoom: ZQ_MAPS.sat.maxZoom });
@@ -223,12 +213,33 @@
   preview.addEventListener("click", e => {
     const b = e.target.closest("[data-act]"); if (!b || !state.selected) return;
     const a = state.selected;
-    $("#dialog-body").innerHTML = `This is sample data, so nothing has been sent. To request coverage for <b>${a.area}</b>, <a href="login.html" style="color:var(--aqua-300)">log in as a builder</a>, or <a href="#contact" style="color:var(--aqua-300)" onclick="this.closest('dialog').close()">send us an enquiry</a>.`;
+    $("#dialog-body").innerHTML = `This is sample data, so nothing has been sent. To request coverage for <b>${a.area}</b>, <a href="login.html">log in as a builder</a>, or <a href="#contact" onclick="this.closest('dialog').close()">send us an enquiry</a>.`;
     dialog.showModal();
   });
   $("#dialog-close").addEventListener("click", () => dialog.close());
 
-  initMap();
-  if (!map) setView("list"); // the list works without the map library
-  refresh(true);
+  // The list works at once. Map libraries are fetched only when the explorer is nearly on screen.
+  const LEAFLET = "https://unpkg.com/leaflet@1.9.4/dist/", CLUSTER = "https://unpkg.com/leaflet.markercluster@1.5.3/dist/";
+  const add = (tag, attrs) => new Promise((ok, bad) => {
+    const el = Object.assign(document.createElement(tag), attrs, { onload: ok, onerror: bad });
+    document.head.appendChild(el);
+  });
+  async function loadMap() {
+    try {
+      const css = href => add("link", { rel: "stylesheet", href });
+      await Promise.all([css(LEAFLET + "leaflet.css"), add("script", { src: LEAFLET + "leaflet.js" })]);
+    } catch (_) {
+      $("#map").innerHTML = '<p class="map-msg">The map could not load. Use the list below, or check your connection and reload.</p>';
+      return;
+    }
+    // clustering is optional: without it, plain markers are drawn
+    await Promise.all([add("link", { rel: "stylesheet", href: CLUSTER + "MarkerCluster.css" }), add("script", { src: CLUSTER + "leaflet.markercluster.js" })]).catch(() => {});
+    initMap(); drawMap(); fitMap();
+  }
+  refresh(false);
+  if (!window.IntersectionObserver) loadMap();
+  else {
+    const io = new IntersectionObserver(es => { if (es.some(x => x.isIntersecting)) { io.disconnect(); loadMap(); } }, { rootMargin: "500px" });
+    io.observe($("#coverage"));
+  }
 })();
