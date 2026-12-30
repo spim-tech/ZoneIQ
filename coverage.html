@@ -7,7 +7,7 @@
 <style>
 *{box-sizing:border-box;margin:0}[hidden]{display:none!important}
 body{font:14px system-ui,sans-serif;display:flex;height:100vh;color:#0b2545;background:#eaf5f9}
-aside{width:380px;flex:none;padding:16px;overflow:auto;background:#fff}
+aside{width:380px;flex:none;padding:16px;overflow:auto;background:#fff;overflow-wrap:anywhere}
 #maps{flex:1;display:flex;gap:4px;min-width:0}.pane{flex:1;position:relative;min-width:0;min-height:0}.pane>div{position:absolute;inset:0}
 .pane>span{position:absolute;z-index:1000;top:8px;left:50%;transform:translateX(-50%);background:#0b2545;color:#fff;padding:4px 10px;border-radius:20px;white-space:nowrap;font-size:12px}
 h1{font-size:20px}h2{font-size:15px;margin-bottom:4px}h3{font-size:12px;margin-top:8px;text-transform:uppercase;letter-spacing:.05em;color:#5b7189}small,.muted{color:#5b7189}a{color:#0e8f9a}
@@ -16,7 +16,8 @@ button,select,input{font:inherit;color:inherit;padding:7px 10px;border:1px solid
 button{cursor:pointer;border-radius:20px}button:disabled{opacity:.55;cursor:default}button.pri,button[aria-pressed=true]{background:#2dd4e0;border-color:#2dd4e0}button.no{color:#a3123f;border-color:#e6b3c2}
 .row{display:flex;gap:6px;flex-wrap:wrap;margin:8px 0}.row>select,.row>input{flex:1;min-width:90px}#d0,#d1{min-width:190px}label{display:block;margin:6px 0;font-size:12px}label input,label select{display:block;width:100%;font-size:14px}
 .card{border:1px solid #dbe6ef;border-radius:10px;padding:12px;margin:10px 0}.card p{margin:6px 0}
-.glimpse{height:64px;border-radius:8px;background:linear-gradient(135deg,#13315c,#2dd4e0);color:#fff;display:flex;align-items:center;justify-content:center;margin:8px 0}
+.pics{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin:6px 0}.pics figure{margin:0;min-width:0}.pics .thumb{display:block;width:100%;padding:0;border-radius:8px;overflow:hidden;min-height:44px}.pics img{display:block;width:100%;aspect-ratio:4/3;object-fit:cover}.pics .no{margin-top:4px;padding:3px 9px;font-size:12px}
+dialog{margin:auto;border:0;border-radius:10px;padding:10px;max-width:min(1040px,94vw)}dialog::backdrop{background:#000b}dialog img{display:block;max-width:100%;max-height:78vh;margin:0 auto}dialog form{text-align:right;margin-top:8px}
 .shoot{display:flex;gap:6px;align-items:center;justify-content:space-between;margin:4px 0}.shoot button{padding:3px 9px;font-size:12px}
 ul{padding:0}li{list-style:none;border-bottom:1px solid #eef3f7}li button{width:100%;border:0;border-radius:0;display:flex;justify-content:space-between;gap:8px;text-align:left;padding:9px 2px}
 li button[aria-pressed=true]{background:#e6f9fb}
@@ -24,7 +25,7 @@ li button[aria-pressed=true]{background:#e6f9fb}
 #totals{background:#f1f7fb;border-radius:8px;padding:8px;font-size:13px}
 .pin{display:flex;flex-direction:column;align-items:center;width:110px!important;margin-left:-55px!important;margin-top:-13px!important;background:none;border:0}
 .pin i{width:26px;height:26px;border-radius:50%;border:3px solid #fff;box-shadow:0 1px 5px #0006;display:flex;align-items:center;justify-content:center;font-style:normal;font-size:13px;font-weight:700;color:#fff;background:#117a4d}
-.pin.old i{border-radius:4px;background:#b26a00}.pin.none i{background:#fff;color:#a3123f;border:3px dashed #a3123f}.pin.many i{background:#0b2545;width:32px;height:32px}
+.pin.old i{border-radius:4px;background:#b26a00}.pin.none i{background:#fff;color:#a3123f;border:3px dashed #a3123f}.pin.mixed i{border-radius:8px 50%;background:repeating-linear-gradient(45deg,#8a5200 0 3px,#b26a00 3px 6px) right/50% 100% no-repeat,#117a4d;text-shadow:0 0 3px #000}.pin.many i{background:#0b2545;width:32px;height:32px}
 .pin b{background:#fff;border-radius:10px;padding:1px 7px;font-size:11px;white-space:nowrap;box-shadow:0 1px 4px #0004;margin-top:2px}
 .dir,.end{background:none;border:0}.dir span{display:block;color:#5b21b6;font-size:13px;text-shadow:0 0 3px #fff,0 0 3px #fff;line-height:14px;text-align:center}
 .end span{display:flex;align-items:center;justify-content:center;width:20px;height:20px;border-radius:50%;background:#5b21b6;color:#fff;border:2px solid #fff;font-size:11px;font-weight:700}
@@ -40,13 +41,14 @@ li button[aria-pressed=true]{background:#e6f9fb}
   <h1>Areas we have covered</h1><a id="back" href="login.html">Log in</a>
   <div id="banner" hidden></div>
   <div class="row"><input type="search" id="q" placeholder="Search roads and sites" aria-label="Search"></div>
-  <div class="row"><select id="fcity" aria-label="City"></select><select id="ftype" aria-label="Type"><option value="">All types</option><option value="road">Roads</option><option value="site">Sites</option></select><select id="fage" aria-label="Freshness"><option value="">Any date</option><option value="recent">Shot in last 6 months</option><option value="old">Older</option><option value="none">Not shot</option></select></div>
+  <div class="row"><select id="fcity" aria-label="City"></select><select id="ftype" aria-label="Type"><option value="">All types</option><option value="road">Roads</option><option value="site">Sites</option></select><select id="fage" aria-label="Freshness"><option value="">Any date</option><option value="recent">All in last 6 months</option><option value="mixed">Partly older</option><option value="old">All older</option><option value="none">Not shot</option></select></div>
   <p id="totals" aria-live="polite"></p>
   <div class="key">
     <span><svg width="30" height="10"><line x1="0" y1="5" x2="30" y2="5" stroke="#117a4d" stroke-width="7"/></svg>Solid: last 6 months</span>
     <span><svg width="30" height="10"><line x1="0" y1="5" x2="30" y2="5" stroke="#b26a00" stroke-width="7"/><line x1="2" y1="5" x2="30" y2="5" stroke="#fff" stroke-width="7" stroke-dasharray="3 8"/></svg>Striped: older</span>
     <span><svg width="30" height="10"><line x1="0" y1="5" x2="30" y2="5" stroke="#a3123f" stroke-width="4" stroke-dasharray="4 5"/></svg>Dashed or crossed: gap</span>
     <span><svg width="30" height="10"><line x1="0" y1="5" x2="22" y2="5" stroke="#5b21b6" stroke-width="2"/><path d="M20 1l8 4-8 4z" fill="#5b21b6"/></svg>Flight path (S to E)</span>
+    <span><svg width="30" height="12"><rect x="9" width="6" height="12" fill="#117a4d"/><rect x="15" width="6" height="12" fill="url(#p-old)"/></svg>Half-striped pin: partly older</span>
   </div>
   <div class="row"><button id="add" hidden>Add road or site</button><button id="reset">Show all</button><button id="base">Satellite</button></div>
   <div id="tool" class="card" hidden></div>
@@ -57,6 +59,7 @@ li button[aria-pressed=true]{background:#e6f9fb}
   <div class="pane"><div id="map"></div><span id="labelA" hidden></span></div>
   <div class="pane" id="pane2" hidden><div id="map2"></div><span id="labelB"></span></div>
 </div>
+<dialog id="big" aria-label="Preview picture"><img id="bigimg" alt=""><form method="dialog"><button>Close</button></form></dialog>
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
 <script src="js/maps-config.js"></script>
 <script src="js/geo.js"></script>

@@ -123,3 +123,12 @@ table.t td{overflow-wrap:anywhere}
   .btn{min-height:40px;padding:8px 16px}
 }
 .st,.btn{white-space:nowrap}
+.news{padding:14px 18px;margin-bottom:20px;border-left:3px solid var(--aqua-500);font-size:13px}
+.news[hidden]{display:none}
+.news div{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap}
+.news ul{margin:6px 0 0 18px;max-height:140px;overflow:auto;overflow-wrap:anywhere}
+.st-Cancelled::before{background:#8a3b3b}
+.sub{display:block;font-size:11.5px;color:#4f657d;white-space:normal}
+table.t .sub,table.t td>br+a{flex-basis:100%}
+.pay-list li{display:flex;justify-content:space-between;gap:8px;align-items:center;font-size:13px;margin-bottom:6px;list-style:none;overflow-wrap:anywhere}
+@media(max-width:600px){table.t td>.sub{padding-left:102px}}

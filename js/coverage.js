@@ -4,12 +4,16 @@
   const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
   const SHAPES_FROM = 13.5; // below this zoom, places are pins
   let me = null, demo = false, places = [], sel = null, view = "all", cmp = null, drawing = null, upload = null, gapMark = null;
-  let cache = new Map();
+  let cache = new Map(), pic = { id: null, busy: false, msg: "" };
+  const asked = new Set(); // requests already sent from this page
+  if (!window.L) { $("banner").hidden = false; $("banner").textContent = "The map could not load. Check your connection and reload the page."; return; }
+  $("banner").hidden = false; $("banner").textContent = "Loading coverage…";
 
   async function api(path, body) {
     const res = await fetch("/api/" + path, body === undefined ? {} : { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) })
       .catch(() => { throw new Error("No connection. Check your internet and try again."); });
     const data = await res.json().catch(() => null);
+    if (res.status === 401 && me && me.role) { $("banner").hidden = false; $("banner").innerHTML = `Your session has ended. <a href="login.html">Log in again</a>.`; }
     if (!res.ok || data === null) throw Object.assign(new Error(data?.error || "Server is not available"), { status: res.status });
     return data;
   }
@@ -37,8 +41,15 @@
   const dates = p => [...new Set(p.captures.map(c => c.date))].sort();
   const capsFor = (p, v) => v === "all" ? approved(p) : p.captures.filter(c => c.date === v);
   const sixAgo = new Date(); sixAgo.setMonth(sixAgo.getMonth() - 6);
-  const ageOf = caps => !caps.length ? "none" : caps.some(c => new Date(c.date) >= sixAgo) ? "recent" : "old";
-  const COLOUR = { recent: "#117a4d", old: "#b26a00", none: "#a3123f" };
+  const COLOUR = { recent: "#117a4d", mixed: "#117a4d", old: "#b26a00", none: "#a3123f" };
+  const WORD = { recent: "● recent", mixed: "◧ partly older", old: "▨ older", none: "◌ not shot" };
+  /* Judged on the ground covered: one new shoot doesn't make the rest of a place recent. */
+  function ageOf(p, caps) {
+    if (!caps.length) return "none";
+    const r = measure(p, caps), least = p.kind === "road" ? 40 : 200;
+    if (!r.done) return caps.some(c => new Date(c.date) >= sixAgo) ? "recent" : "old";
+    return r.older <= least ? "recent" : r.done - r.older <= least ? "old" : "mixed";
+  }
   const km = m => (m / 1000).toFixed(2), acres = m2 => (m2 / 4046.86).toFixed(1);
   const metres = m => m >= 1000 ? km(m) + " km" : Math.round(m) + " m";
   const today = () => new Date().toLocaleDateString("en-CA");
@@ -57,7 +68,7 @@
   const gapsOf = r => r.pieces.filter(s => !s.covered).map(s => ({ pts: s.pts, m: G.length(s.pts) })).filter(g => g.m >= 10);
   function shown() {
     const q = $("q").value.trim().toLowerCase(), city = $("fcity").value, type = $("ftype").value, age = $("fage").value;
-    return places.filter(p => (!q || (p.name + " " + p.city).toLowerCase().includes(q)) && (!city || p.city === city) && (!type || p.kind === type) && (!age || ageOf(approved(p)) === age));
+    return places.filter(p => (!q || (p.name + " " + p.city).toLowerCase().includes(q)) && (!city || p.city === city) && (!type || p.kind === type) && (!age || ageOf(p, approved(p)) === age));
   }
 
   // ---------- maps ----------
@@ -101,7 +112,7 @@
   }
 
   function drawPlace(m, p, v, detail) {
-    const caps = capsFor(p, v), age = ageOf(caps), colour = COLOUR[age], r = measure(p, caps);
+    const caps = capsFor(p, v), age = ageOf(p, caps), colour = COLOUR[age], r = measure(p, caps);
     const pick = layer => layer.bindTooltip(`${esc(p.name)}<br>${esc(r.text)} (${r.pct}%)`, { sticky: true }).on("click", () => { if (!drawing && !cmp) select(p, false); }).addTo(m.layer);
     const line = (pts, o) => pick(L.polyline(pts, { lineCap: "butt", ...o }));
     // what the camera saw, faint, so it can't be mistaken for the covered part
@@ -112,7 +123,7 @@
     });
     if (p.kind === "site") {
       pick(L.polygon(p.geometry, { stroke: false, fillColor: age === "old" ? "url(#p-old)" : colour, fillOpacity: age === "none" ? 0 : age === "old" ? 1 : .55 }));
-      if (age === "recent" && r.stale.length) pick(L.polygon(r.stale.map(g => [g]), { stroke: false, fillColor: "url(#p-old)", fillOpacity: 1 }));
+      if (age !== "old" && r.stale.length) pick(L.polygon(r.stale.map(g => [g]), { stroke: false, fillColor: "url(#p-old)", fillOpacity: 1 }));
       if (r.gaps.length) pick(L.polygon(r.gaps.map(g => [g]), { stroke: false, fillColor: "url(#p-gap)", fillOpacity: 1 }));
       pick(L.polygon(p.geometry, { fill: false, color: sel === p ? "#000" : "#0b2545", weight: sel === p ? 4 : 2 }));
     } else {
@@ -142,15 +153,16 @@
       let cls, mark, label;
       if (one) {
         const caps = approved(one), r = measure(one, caps);
-        cls = ageOf(caps); mark = one.kind === "road" ? "R" : "A";
-        label = one.kind === "road" ? `${km(r.done)}/${km(r.total)} km` : `${acres(r.done)} ac · ${r.pct}%`;
+        cls = ageOf(one, caps); mark = one.kind === "road" ? "R" : "A";
+        label = (one.kind === "road" ? `${km(r.done)}/${km(r.total)} km` : `${acres(r.done)} ac · ${r.pct}%`) + (cls === "mixed" ? " · part older" : cls === "old" ? " · older" : "");
       } else {
         const roads = g.items.filter(p => p.kind === "road").reduce((s, p) => s + measure(p, approved(p)).done, 0);
         const sites = g.items.filter(p => p.kind === "site").reduce((s, p) => s + measure(p, approved(p)).done, 0);
         cls = "many"; mark = g.items.length; label = [roads && km(roads) + " km", sites && acres(sites) + " ac"].filter(Boolean).join(" · ") || "not shot";
+        if (g.items.some(p => ["old", "mixed"].includes(ageOf(p, approved(p))))) label += " · some older";
       }
       const at = one ? centre(one) : L.latLngBounds(g.items.map(centre)).getCenter();
-      L.marker(at, { title: one ? one.name : `${g.items.length} places`, icon: L.divIcon({ className: "pin " + cls, html: `<i>${mark}</i><b>${label}</b>`, iconSize: [110, 44] }) })
+      L.marker(at, { title: one ? `${one.name} (${WORD[cls].slice(2)})` : `${g.items.length} places`, icon: L.divIcon({ className: "pin " + cls, html: `<i>${mark}</i><b>${label}</b>`, iconSize: [110, 44] }) })
         .on("click", () => { if (one) select(one, true); else m.fitBounds(L.latLngBounds(g.items.flatMap(p => p.geometry)), { padding: [60, 60], maxZoom: 16 }); })
         .addTo(m.layer);
     });
@@ -189,14 +201,52 @@
     const sum = k => list.filter(p => p.kind === k).reduce((s, p) => { const r = measure(p, approved(p)); return [s[0] + r.done, s[1] + r.total]; }, [0, 0]);
     const road = sum("road"), site = sum("site");
     $("totals").innerHTML = `<b>${list.length}</b> place${list.length === 1 ? "" : "s"} · roads <b>${km(road[0])}</b> of ${km(road[1])} km · sites <b>${acres(site[0])}</b> of ${acres(site[1])} acres covered`;
-    const word = { recent: "● recent", old: "▨ older", none: "◌ not shot" };
     $("list").innerHTML = list.length ? list.map(p => {
       const caps = approved(p), r = measure(p, caps);
-      return `<li><button data-i="${places.indexOf(p)}" aria-pressed="${sel === p}"><span>${p.kind === "road" ? "Road" : "Site"} · ${esc(p.name)}<br><small>${esc(p.city)} · ${word[ageOf(caps)]}${caps.length ? " · " + esc(caps.map(c => c.date).sort().pop()) : ""}</small></span><small>${r.text}<br>${r.pct}%</small></button></li>`;
+      return `<li><button data-i="${places.indexOf(p)}" aria-pressed="${sel === p}"><span>${p.kind === "road" ? "Road" : "Site"} · ${esc(p.name)}<br><small>${esc(p.city)} · ${WORD[ageOf(p, caps)]}${caps.length ? " · " + esc(caps.map(c => c.date).sort().pop()) : ""}</small></span><small>${r.text}<br>${r.pct}%</small></button></li>`;
     }).join("") : `<li class="muted">${places.length ? "Nothing matches these filters." : "No roads or sites yet."}</li>`;
   }
   const mine = c => me.role === "pilot" && c.pilot_name !== undefined && c.status === "pending";
   const capLine = c => `<div class="shoot"><small>${esc(c.date)} · ${season(c.date)} · ${esc(c.pilot_name || "Pilot")}${c.status === "approved" ? "" : " · <b>waiting for approval</b>"}${c.note ? " · " + esc(c.note) : ""}</small><span>${c.status !== "approved" && isAdmin() ? `<button data-approve="${esc(c.id)}">Approve</button> ` : ""}${isAdmin() || mine(c) ? `<button class="no" data-drop="${esc(c.id)}" aria-label="Delete shoot of ${esc(c.date)}">Delete</button>` : ""}</span></div>`;
+  const ask = (p, id, what, label, cls) => asked.has(p.id + "|" + what) ? `<button disabled>${demo ? "Requested (sample, nothing sent)" : "Request sent to SPIM"}</button>` : `<button class="${cls}" id="${id}">${label}</button>`;
+  const picSrc = x => x.src || "/api/previews/" + encodeURIComponent(x.id);
+  function picsHtml(p, hasShoot) {
+    const list = p.previews || [], admin = isAdmin();
+    if (!list.length && !admin && !hasShoot) return "";
+    const mineNow = pic.id === p.id;
+    return `<h3>Preview pictures</h3>${list.length ? `<div class="pics">${list.map((x, i) => `<figure><button class="thumb" data-pic="${esc(x.id)}" aria-label="Enlarge preview ${i + 1} of ${esc(p.name)}"><img src="${esc(picSrc(x))}" alt="Preview ${i + 1} of ${esc(p.name)}" loading="lazy"></button>${admin ? `<button class="no" data-unpic="${esc(x.id)}" aria-label="Remove preview ${i + 1}"${pic.busy ? " disabled" : ""}>Remove</button>` : ""}</figure>`).join("")}</div>` : `<p class="muted">No preview pictures yet.</p>`}
+      ${admin ? list.length < 4 ? `<label>Add a picture (JPG, PNG or WebP, up to 4)<input type="file" id="padd" accept="image/jpeg,image/png,image/webp"${pic.busy ? " disabled" : ""}></label>` : `<p class="muted">4 of 4 pictures. Remove one to add another.</p>` : ""}
+      <p id="perr" role="status">${pic.busy && mineNow ? "Working…" : mineNow ? esc(pic.msg) : ""}</p>`;
+  }
+  /* Shrink, watermark and compress a picture in the browser, so the full-size file never leaves this computer. */
+  async function makePreview(file) {
+    if (!/^image\/(jpeg|png|webp)$/.test(file.type)) throw new Error("Choose a JPG, PNG or WebP picture.");
+    if (file.size > 30e6) throw new Error("That picture is too large (30 MB at most).");
+    const img = await createImageBitmap(file).catch(() => { throw new Error("Could not read that picture. Try another file."); });
+    for (let side = 1000; side >= 300; side = Math.round(side * .8)) {
+      const k = Math.min(1, side / Math.max(img.width, img.height)), w = Math.max(1, Math.round(img.width * k)), h = Math.max(1, Math.round(img.height * k));
+      const c = document.createElement("canvas"); c.width = w; c.height = h;
+      const x = c.getContext("2d"); x.fillStyle = "#fff"; x.fillRect(0, 0, w, h); x.drawImage(img, 0, 0, w, h);
+      const size = Math.max(14, Math.round(w / 16));
+      x.font = `bold ${size}px system-ui,sans-serif`; x.textAlign = "center"; x.textBaseline = "middle";
+      x.fillStyle = "rgba(255,255,255,.45)"; x.strokeStyle = "rgba(0,0,0,.35)"; x.lineWidth = Math.max(1, size / 14);
+      x.translate(w / 2, h / 2); x.rotate(-Math.PI / 8);
+      for (const dy of [-h / 3, 0, h / 3]) { x.strokeText("ZoneIQ preview", 0, dy); x.fillText("ZoneIQ preview", 0, dy); }
+      for (const q of [.82, .7, .58, .45]) {
+        const data = c.toDataURL("image/jpeg", q);
+        if ((data.length - data.indexOf(",") - 1) * .75 <= 200 * 1024) return data;
+      }
+    }
+    throw new Error("Could not make that picture small enough. Try another one.");
+  }
+  async function changePics(place, work, done) {
+    if (pic.busy) return;
+    pic = { id: place.id, busy: true, msg: "" }; renderInfo();
+    let msg = done;
+    try { await work(); }
+    catch (e) { msg = e.message; if (!demo && (e.status === 404 || e.status === 409)) await reload().catch(() => {}); }
+    pic = { id: place.id, busy: false, msg }; render();
+  }
   function renderInfo() {
     const p = sel; if (!p) { $("info").textContent = "Pick a road or site on the map or in the list."; return; }
     const ds = dates(p), caps = capsFor(p, view), r = measure(p, caps), all = measure(p, approved(p));
@@ -220,7 +270,8 @@
         ${gaps}
         <h3>Shoots</h3>${(view === "all" ? p.captures : caps).slice().sort((a, b) => b.date.localeCompare(a.date)).map(capLine).join("") || "<p>Not shot yet.</p>"}
         ${ds.length > 1 ? `<div class="row"><button id="cmp">Compare two dates</button></div>` : ""}
-        ${builder ? `${hasShoot ? `<div class="glimpse">Glimpse preview goes here</div>` : ""}<div class="row">${hasShoot ? `<button class="pri" id="req">Request this tour</button>` : ""}${all.pct < 100 ? `<button id="reshoot">${hasShoot ? "Request a shoot of the gaps" : "Request a shoot"}</button>` : ""}</div>` : ""}
+        ${picsHtml(p, hasShoot)}
+        ${builder ? `<div class="row">${hasShoot ? ask(p, "req", "Existing tour", "Request this tour", "pri") : ""}${all.pct < 100 ? ask(p, "reshoot", "New shoot of gaps", hasShoot ? "Request a shoot of the gaps" : "Request a shoot", "") : ""}</div>` : ""}
         ${canShoot() ? `<div class="row"><button id="srt">Upload flight file</button><button id="patch">Draw covered patch</button></div>` : ""}
         <div class="row"><button id="share">Copy link</button>${isAdmin() ? `<button id="rename">Rename</button><button class="no" id="remove">Delete place</button>` : ""}</div>`;
     }
@@ -255,7 +306,8 @@
   function fail(msg) { const el = $("err"); if (el) el.textContent = msg; else note(msg); }
   async function reload(keep) {
     places = await api("places"); cache = new Map();
-    sel = places.find(p => p.id === keep) || null;
+    const id = keep === undefined ? sel && sel.id : keep; // no argument: whatever is selected by then
+    sel = places.find(p => p.id === id) || null;
   }
   let saving = false;
   async function save(fn, done) {
@@ -348,7 +400,7 @@
     if (d.pts.length < min) return fail(`Click at least ${min} points.`);
     if (d.pts.length > max) return fail(`Too many points (${max} at most).`);
     if (d.kind === "patch") {
-      const date = $("ddate").value; if (!date) return fail("Enter the date flown.");
+      const date = $("ddate").value; if (!date) return fail("Enter the date flown."); if (date > today()) return fail("The date flown can't be in the future.");
       return save(() => addCapture(d.place, { date, path: [], footprint: d.pts, note: "Drawn by hand" }), "Patch saved, waiting for approval");
     }
     const body = { name: $("pname").value.trim(), kind: $("pkind").value, city: $("pcity").value.trim(), geometry: d.pts };
@@ -388,7 +440,7 @@
     else if (id === "undo" && drawing) { drawing.pts.pop(); redraw(); live(); }
     else if (id === "finish") finishDraw();
     else if (id === "usave" && upload) {
-      const date = $("udate").value; if (!date) return fail("Enter the date flown.");
+      const date = $("udate").value; if (!date) return fail("Enter the date flown."); if (date > today()) return fail("The date flown can't be in the future.");
       const cap = { date, path: upload.path, footprint: upload.footprint, note: $("unote").value.trim() }, place = sel;
       save(() => addCapture(place, cap), "Saved, waiting for approval");
     } else if (id === "rsave") {
@@ -401,11 +453,13 @@
     }
   });
   async function request(btn, body) {
-    btn.disabled = true;
+    const p = sel, key = p.id + "|" + body.deliverables;
+    if (asked.has(key)) return;
+    btn.disabled = true; asked.add(key);
     try {
-      if (!demo) await api("requests", { city: sel.city, area: sel.name.slice(0, 80), ...body });
-      btn.textContent = demo ? "Requested (sample, nothing sent)" : "Request sent to SPIM";
-    } catch (x) { btn.disabled = false; note(x.message); }
+      if (!demo) await api("requests", { city: p.city, area: p.name.slice(0, 80), ...body });
+      renderInfo();
+    } catch (x) { asked.delete(key); btn.disabled = false; note(x.message); }
   }
   $("info").addEventListener("click", async e => {
     const b = e.target.closest("button"); if (!b || !sel) return;
@@ -434,7 +488,20 @@
         else { await api(`captures/${encodeURIComponent(id)}/${drop ? "delete" : "approve"}`, {}); await reload(p.id); }
         if (sel && view !== "all" && !dates(sel).includes(view)) view = "all";
         render();
-      } catch (x) { b.disabled = false; note(x.message); }
+      } catch (x) {
+        b.disabled = false; note(x.message);
+        if (x.status === 404 || x.status === 409) await reload().then(render, () => {});
+      }
+    } else if (b.dataset.pic) {
+      const x = (p.previews || []).find(v => String(v.id) === b.dataset.pic); if (!x) return;
+      $("bigimg").src = picSrc(x); $("bigimg").alt = "Preview of " + p.name; $("big").showModal();
+    } else if (b.dataset.unpic) {
+      if (pic.busy || !confirm("Remove this preview picture?")) return;
+      const id = b.dataset.unpic;
+      changePics(p, async () => {
+        if (demo) p.previews = p.previews.filter(v => String(v.id) !== id);
+        else { await api(`previews/${encodeURIComponent(id)}/delete`, {}); await reload(); }
+      }, "Picture removed.");
     } else if (b.id === "req") request(b, { deliverables: "Existing tour" });
     else if (b.id === "reshoot") {
       const r = measure(p, approved(p));
@@ -444,11 +511,26 @@
   });
   $("info").addEventListener("change", e => {
     if (e.target.id === "d0" || e.target.id === "d1") { setCompare([$("d0").value, $("d1").value]); render(); }
+    const f = e.target.id === "padd" && e.target.files[0], place = sel;
+    if (f) changePics(place, async () => {
+      const data = await makePreview(f);
+      if (demo) (place.previews = place.previews || []).push({ id: Date.now(), src: data });
+      else { await api(`places/${encodeURIComponent(place.id)}/previews`, { data }); await reload(); }
+    }, demo ? "Added (sample mode, not saved)." : "Picture added.");
+  });
+  // a picture that can't be loaded must say so, not show a broken box
+  $("info").addEventListener("error", e => { if (e.target.tagName === "IMG") e.target.replaceWith("Picture unavailable"); }, true);
+  $("big").addEventListener("click", e => { if (e.target === $("big")) $("big").close(); });
+  // another tab or person may have changed things while this one was hidden
+  document.addEventListener("visibilitychange", () => {
+    if (document.visibilityState !== "visible" || demo || !me || cmp || drawing || upload || saving || pic.busy || !$("tool").hidden) return;
+    reload().then(render, () => {});
   });
   function fromHash() {
     const id = (location.hash.match(/^#place=(\d+)$/) || [])[1];
     const p = id && places.find(x => String(x.id) === id);
     if (p && p !== sel) select(p);
+    if (id && !p) note(demo ? "Log in to open that link." : "The place in that link is no longer on the map.");
     return !!p;
   }
   addEventListener("hashchange", fromHash);
@@ -466,7 +548,7 @@
     if (demo) { places = samples(); $("banner").hidden = false; $("banner").textContent = "Sample data: not real surveys. Nothing is saved. Log in to see real coverage."; }
     else {
       const a = $("back"); a.href = { admin: "admin.html", builder: "builder.html", pilot: "pilot.html" }[me.role] || "login.html"; a.textContent = "Back to dashboard";
-      try { places = await api("places"); }
+      try { places = await api("places"); $("banner").hidden = true; }
       catch (e) { $("banner").hidden = false; $("banner").textContent = "Could not load coverage: " + e.message + " Retrying…"; return void setTimeout(() => location.reload(), 10000); }
     }
     $("add").hidden = !isAdmin();

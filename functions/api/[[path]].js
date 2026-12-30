@@ -54,7 +54,7 @@ async function route({ request, env }) {
   if (request.method === "POST") {
     if (request.headers.get("origin") !== url.origin || !(request.headers.get("content-type") || "").startsWith("application/json")) throw new Fail(403, "Blocked");
     const raw = await request.text();
-    if (raw.length > 200000) throw new Fail(413, "That is too large to save");
+    if (raw.length > (/^places\/\d+\/previews$/.test(path) ? 300000 : 200000)) throw new Fail(413, "That is too large to save");
     try { b = JSON.parse(raw) || {}; } catch { throw new Fail(400, "Bad request"); }
   }
   const POST = p => request.method === "POST" && path === p, GET = p => request.method === "GET" && path === p;
@@ -147,7 +147,7 @@ async function route({ request, env }) {
       // accounts with orders or shoots are kept so the records stay complete
       if (await db.prepare("SELECT 1 FROM requests WHERE builder_id=?1 OR pilot_id=?1 UNION SELECT 1 FROM captures WHERE pilot_id=?1 LIMIT 1").bind(uid).first())
         throw new Fail(409, "This account has orders or shoots. Disable it instead.");
-      await db.batch([logOut, ...["compliance", "disabled"].map(x => db.prepare(`DELETE FROM ${x} WHERE user_id=?`).bind(uid)),
+      await db.batch([logOut, ...["compliance", "disabled", "seen"].map(x => db.prepare(`DELETE FROM ${x} WHERE user_id=?`).bind(uid)),
         db.prepare("DELETE FROM declines WHERE pilot_id=?").bind(uid), db.prepare("DELETE FROM users WHERE id=?").bind(uid)]);
     }
     return json({ ok: true });
@@ -177,13 +177,14 @@ async function route({ request, env }) {
   if (lead) { only("admin"); await db.prepare("DELETE FROM leads WHERE id=?").bind(+lead[1]).run(); return json({ ok: true }); }
 
   if (GET("places")) {
-    const [places, caps] = await db.batch([
+    const [places, caps, pics] = await db.batch([
       db.prepare("SELECT id,name,kind,city,geometry FROM places ORDER BY name"),
-      db.prepare("SELECT c.id,c.place_id,c.date,c.status,c.path,c.footprint,c.note,c.pilot_id,u.name AS pilot_name FROM captures c LEFT JOIN users u ON u.id=c.pilot_id ORDER BY c.date,c.id")
+      db.prepare("SELECT c.id,c.place_id,c.date,c.status,c.path,c.footprint,c.note,c.pilot_id,u.name AS pilot_name FROM captures c LEFT JOIN users u ON u.id=c.pilot_id ORDER BY c.date,c.id"),
+      db.prepare("SELECT id,place_id FROM previews ORDER BY id")
     ]);
     const visible = caps.results.filter(c => me.role === "admin" || c.status === "approved" || (me.role === "pilot" && c.pilot_id === me.id));
     const shape = c => ({ id: c.id, date: c.date, status: c.status, ...(me.role === "admin" || (me.role === "pilot" && c.pilot_id === me.id) ? { pilot_name: c.pilot_name } : {}), path: JSON.parse(c.path), footprint: c.footprint ? JSON.parse(c.footprint) : null, note: me.role === "builder" || (me.role === "pilot" && c.pilot_id !== me.id) ? "" : c.note });
-    return json(places.results.map(p => ({ ...p, geometry: JSON.parse(p.geometry), captures: visible.filter(c => c.place_id === p.id).map(shape) })));
+    return json(places.results.map(p => ({ ...p, geometry: JSON.parse(p.geometry), captures: visible.filter(c => c.place_id === p.id).map(shape), previews: pics.results.filter(x => x.place_id === p.id).map(x => ({ id: x.id })) })));
   }
   if (POST("places")) {
     only("admin");
@@ -211,7 +212,7 @@ async function route({ request, env }) {
     const pid = +spot[1];
     if (!await db.prepare("SELECT 1 FROM places WHERE id=?").bind(pid).first()) throw new Fail(404, "No such place");
     if (spot[2] === "update") await db.prepare("UPDATE places SET name=?,city=? WHERE id=?").bind(text(b.name, 100, "name"), text(b.city, 60, "city"), pid).run();
-    else await db.batch([db.prepare("DELETE FROM captures WHERE place_id=?").bind(pid), db.prepare("DELETE FROM places WHERE id=?").bind(pid)]);
+    else await db.batch([db.prepare("DELETE FROM captures WHERE place_id=?").bind(pid), db.prepare("DELETE FROM previews WHERE place_id=?").bind(pid), db.prepare("DELETE FROM places WHERE id=?").bind(pid)]);
     return json({ ok: true });
   }
   const drop = request.method === "POST" && path.match(/^captures\/(\d+)\/delete$/);
@@ -230,17 +231,132 @@ async function route({ request, env }) {
     return json({ ok: true });
   }
 
+  // preview pictures of a place: SPIM adds them, anyone logged in can look
+  const addPic = request.method === "POST" && path.match(/^places\/(\d+)\/previews$/);
+  if (addPic) {
+    only("admin");
+    const pid = +addPic[1], data = String(b.data ?? "").match(/^data:image\/jpeg;base64,([A-Za-z0-9+/]+={0,2})$/)?.[1];
+    let bytes;
+    try { bytes = atob(data); } catch { bytes = ""; }
+    if (!data || !bytes.startsWith("\xff\xd8\xff")) throw new Fail(400, "The picture must be a JPEG");
+    if (bytes.length > 204800) throw new Fail(413, "The picture must be under 200 KB");
+    if (!await db.prepare("SELECT 1 FROM places WHERE id=?").bind(pid).first()) throw new Fail(404, "No such place");
+    const r = await db.prepare("INSERT INTO previews (place_id,data) SELECT ?1,?2 WHERE (SELECT COUNT(*) FROM previews WHERE place_id=?1)<4 RETURNING id").bind(pid, data).first();
+    if (!r) throw new Fail(409, "A place can have 4 pictures. Delete one first.");
+    return json({ id: r.id });
+  }
+  const pic = request.method === "GET" && path.match(/^previews\/(\d+)$/);
+  if (pic) {
+    const row = await db.prepare("SELECT data FROM previews WHERE id=?").bind(+pic[1]).first();
+    if (!row) throw new Fail(404, "No such picture");
+    return new Response(Uint8Array.from(atob(row.data), c => c.charCodeAt(0)), { headers: { "content-type": "image/jpeg", "cache-control": "private, no-store", "x-content-type-options": "nosniff" } });
+  }
+  const dropPic = request.method === "POST" && path.match(/^previews\/(\d+)\/delete$/);
+  if (dropPic) {
+    only("admin");
+    if (!(await db.prepare("DELETE FROM previews WHERE id=?").bind(+dropPic[1]).run()).meta.changes) throw new Fail(404, "No such picture");
+    return json({ ok: true });
+  }
+
   // a pilot's jobs: theirs, or open ones in their city that they haven't declined
   const forPilot = "(r.pilot_id=?1 OR (r.status='Assigned' AND r.assign='any' AND r.city=?2 AND NOT EXISTS (SELECT 1 FROM declines d WHERE d.request_id=r.id AND d.pilot_id=?1)))";
   if (GET("requests")) {
     // each role gets only its own columns: pilots never see price or budget, builders never see the fee
-    const from = "FROM requests r JOIN users u ON u.id=r.builder_id LEFT JOIN users p ON p.id=r.pilot_id";
+    const from = "FROM requests r JOIN users u ON u.id=r.builder_id LEFT JOIN users p ON p.id=r.pilot_id LEFT JOIN order_extra x ON x.request_id=r.id";
+    const paid = "(SELECT COALESCE(SUM(amount),0) FROM payments y WHERE y.request_id=r.id AND y.kind=";
     const base = "r.id,r.city,r.area,r.deliverables,r.deadline,r.status,r.notes";
     let q;
-    if (me.role === "admin") q = db.prepare(`SELECT ${base},r.budget,r.price,r.fee,r.assign,u.name AS builder,p.name AS pilot ${from} ORDER BY r.id`);
-    else if (me.role === "builder") q = db.prepare(`SELECT ${base},r.budget,r.price,(r.pilot_id IS NOT NULL OR r.assign='house') AS shoot ${from} WHERE r.builder_id=? ORDER BY r.id`).bind(me.id);
-    else q = db.prepare(`SELECT ${base},r.fee ${from} WHERE ${forPilot} ORDER BY r.id`).bind(me.id, me.city);
-    return json((await q.all()).results);
+    if (me.role === "admin") q = db.prepare(`SELECT ${base},r.budget,r.price,r.fee,r.assign,r.pilot_id,u.name AS builder,p.name AS pilot,x.cancel_reason,x.cancelled_by,x.tour_url,${paid}'builder') AS paid,${paid}'pilot') AS paid_out ${from} ORDER BY r.id`);
+    else if (me.role === "builder") q = db.prepare(`SELECT ${base},r.budget,r.price,(r.pilot_id IS NOT NULL OR r.assign='house') AS shoot,x.cancel_reason,x.cancelled_by,CASE WHEN r.status='Delivered' THEN x.tour_url END AS tour_url,${paid}'builder') AS paid ${from} WHERE r.builder_id=? ORDER BY r.id`).bind(me.id);
+    else q = db.prepare(`SELECT ${base},r.fee,${paid}'pilot' AND y.pilot_id=?1) AS paid_out ${from} WHERE ${forPilot} ORDER BY r.id`).bind(me.id, me.city);
+    const rows = (await q.all()).results;
+    if (me.role === "admin") {
+      const pays = (await db.prepare("SELECT id,request_id,kind,amount,date,ref FROM payments ORDER BY date,id").all()).results;
+      rows.forEach(r => r.payments = pays.filter(y => y.request_id === r.id));
+    }
+    return json(rows);
+  }
+
+  // "new for you": orders whose state this user hasn't marked as read
+  const news = async () => {
+    const mine = me.role === "admin" ? "1" : me.role === "builder" ? "r.builder_id=?1" : forPilot;
+    const q = db.prepare(`SELECT r.id,r.area,r.status,x.cancelled_by,x.cancel_reason,
+      (SELECT COALESCE(SUM(amount),0) FROM payments y WHERE y.request_id=r.id AND y.kind='${me.role === "pilot" ? "pilot" : "builder"}'${me.role === "pilot" ? " AND y.pilot_id=?1" : ""}) AS paid
+      FROM requests r LEFT JOIN order_extra x ON x.request_id=r.id WHERE ${mine} ORDER BY r.id DESC`);
+    const [rows, read] = await Promise.all([
+      (me.role === "admin" ? q : me.role === "builder" ? q.bind(me.id) : q.bind(me.id, me.city)).all(),
+      db.prepare("SELECT request_id,state FROM seen WHERE user_id=?").bind(me.id).all()
+    ]);
+    const was = new Map(read.results.map(s => [s.request_id, s.state]));
+    return rows.results.map(r => {
+      const state = me.role === "admin" ? r.status : r.status + "|" + r.paid, job = `R-${r.id} (${r.area})`;
+      let msg = "";
+      if (me.role === "admin") msg = r.status === "New" ? `New request ${job}` : r.status === "Shot" ? `${job} is shot and waiting for your check` : r.status === "Cancelled" && r.cancelled_by === "builder" ? `The builder cancelled ${job}` : "";
+      else if (me.role === "builder") msg = r.status === "Cancelled" ? (r.cancelled_by === "admin" ? `SPIM cancelled ${job}: ${r.cancel_reason}` : "") : r.status === "New" ? "" : `${job} is now ${r.status}` + (r.paid ? `, ${"₹" + r.paid.toLocaleString("en-IN")} payment recorded` : "");
+      else msg = r.status === "Assigned" ? `New job ${job}` : r.status === "Cancelled" ? `Job ${job} was cancelled` : r.status === "Delivered" ? `${job} was approved` + (r.paid ? `, ${"₹" + r.paid.toLocaleString("en-IN")} payout recorded` : "") : r.paid ? `Payout recorded for ${job}` : "";
+      return { id: r.id, state, msg };
+    }).filter(n => n.msg && was.get(n.id) !== n.state).slice(0, 30);
+  };
+  if (GET("alerts")) return json(await news());
+  if (POST("alerts/seen")) {
+    // only what was on screen is marked, so a change that arrived meanwhile still shows
+    const shown = new Map((Array.isArray(b.items) ? b.items.slice(0, 30) : []).map(i => [Number(i?.id), String(i?.state)]));
+    const marks = (await news()).filter(n => shown.get(n.id) === n.state)
+      .map(n => db.prepare("INSERT OR REPLACE INTO seen VALUES (?,?,?)").bind(me.id, n.id, n.state));
+    if (marks.length) await db.batch(marks);
+    return json({ ok: true });
+  }
+
+  const unpay = request.method === "POST" && path.match(/^payments\/(\d+)\/delete$/);
+  if (unpay) {
+    only("admin");
+    if (!(await db.prepare("DELETE FROM payments WHERE id=?").bind(+unpay[1]).run()).meta.changes) throw new Fail(404, "That payment is already gone");
+    return json({ ok: true });
+  }
+  const extra = request.method === "POST" && path.match(/^requests\/(\d+)\/(cancel|tour|pay)$/);
+  if (extra) {
+    const rid = +extra[1], what = extra[2];
+    if (what !== "cancel") only("admin"); else if (me.role === "pilot") throw new Fail(403, "Not allowed");
+    const r = await db.prepare("SELECT builder_id,pilot_id,status,price,fee FROM requests WHERE id=?").bind(rid).first();
+    // a builder can't tell someone else's order from a missing one
+    if (!r || (me.role === "builder" && r.builder_id !== me.id)) throw new Fail(404, "No such order");
+    if (what === "cancel") {
+      const reason = text(b.reason, 300, "reason", me.role === "admin");
+      const from = me.role === "admin" ? "('New','Assigned','Accepted','Shot')" : "('New','Assigned')";
+      const [done] = await db.batch([
+        db.prepare(`UPDATE requests SET status='Cancelled' WHERE id=? AND status IN ${from}`).bind(rid),
+        // written only if the line above cancelled it just now
+        db.prepare("INSERT INTO order_extra (request_id,cancel_reason,cancelled_by) SELECT ?1,?2,?3 WHERE changes()>0 ON CONFLICT(request_id) DO UPDATE SET cancel_reason=?2,cancelled_by=?3").bind(rid, reason, me.role)
+      ]);
+      if (!done.meta.changes) throw new Fail(409, me.role === "admin" ? "This order is already delivered or cancelled" : "Work has already started. Ask SPIM to cancel it.");
+      return json({ ok: true });
+    }
+    if (what === "tour") {
+      const link = text(b.url, 500, "tour link", false);
+      if (r.status === "Cancelled") throw new Fail(409, "This order is cancelled");
+      let u = null;
+      if (link) {
+        try { u = new URL(link); } catch { }
+        if (!u || u.protocol !== "https:" || u.username || u.password || !(u.hostname === "hookbot.in" || u.hostname.endsWith(".hookbot.in"))) throw new Fail(400, "Use a tour link that starts with https://hookbot.in/");
+      }
+      await db.prepare("INSERT INTO order_extra (request_id,tour_url) VALUES (?1,?2) ON CONFLICT(request_id) DO UPDATE SET tour_url=?2").bind(rid, u ? u.href : null).run();
+      return json({ ok: true });
+    }
+    if (!["builder", "pilot"].includes(b.kind)) throw new Fail(400, "Pick who paid or was paid");
+    const amount = rupees(b.amount), day = date(b.date, "payment date");
+    if (!amount) throw new Fail(400, "Check the amount");
+    if (day > today()) throw new Fail(400, "The payment date can't be in the future");
+    const pilot = b.kind === "pilot" ? r.pilot_id : null;
+    if (b.kind === "builder" && !r.price) throw new Fail(409, "Set a price on this order first");
+    if (b.kind === "pilot" && (!pilot || !r.fee || r.status === "Assigned")) throw new Fail(409, "No pilot has taken this job");
+    try {
+      // the total can never pass the price (or the pilot's fee), even with two tabs open
+      const col = b.kind === "builder" ? "price" : "fee";
+      const res = await db.prepare(`INSERT INTO payments (request_id,kind,pilot_id,amount,date,ref) SELECT ?1,?2,?3,?4,?5,?6 WHERE ?4 + (SELECT COALESCE(SUM(amount),0) FROM payments WHERE request_id=?1 AND kind=?2 AND pilot_id IS ?3) <= (SELECT ${col} FROM requests WHERE id=?1)`)
+        .bind(rid, b.kind, pilot, amount, day, text(b.ref, 100, "payment reference")).run();
+      if (!res.meta.changes) throw new Fail(409, "That is more than is left to pay on this order");
+    } catch (e) { if (String(e.message).includes("UNIQUE")) throw new Fail(409, "This payment is already recorded"); throw e; }
+    return json({ ok: true });
   }
   if (POST("requests")) {
     only("builder");
@@ -291,6 +407,7 @@ export async function onRequest(context) {
   catch (e) {
     if (e instanceof Fail) return json({ error: e.message }, e.status);
     if (missing002(e)) return json({ error: "Database update needed: run db/002.sql in the D1 console" }, 503);
+    if (/no such table: (order_extra|payments|previews|seen)\b/.test(String(e.message))) return json({ error: "Database update needed: run db/006.sql in the D1 console" }, 503);
     console.error(e); return json({ error: "Something went wrong" }, 500);
   }
 }

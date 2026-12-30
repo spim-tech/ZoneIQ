@@ -30,8 +30,8 @@
   <section class="d-sec" id="incoming" style="padding:0"><h2>My jobs</h2><p>Jobs SPIM has sent you. Accept, shoot, then mark as shot.</p>
     <div class="panel"><table class="t"><thead><tr><th>ID</th><th>Area</th><th>Deliver</th><th>Deadline</th><th>You get</th><th>Status</th><th></th></tr></thead><tbody id="in"><tr><td colspan="7" class="muted">Loading…</td></tr></tbody></table></div></section>
 
-  <section class="d-sec" id="earn" style="padding:0"><h2>Earnings</h2><p>From your job fees. Payments are not tracked here yet.</p>
-    <div class="cards"><div class="kpi"><span>Delivered jobs</span><b id="e-done">—</b></div><div class="kpi"><span>Jobs in progress</span><b id="e-open">—</b></div></div></section>
+  <section class="d-sec" id="earn" style="padding:0"><h2>Earnings</h2><p>From your job fees. "Paid to you" is what SPIM has recorded as paid.</p>
+    <div class="cards"><div class="kpi"><span>Delivered jobs</span><b id="e-done">—</b></div><div class="kpi"><span>Jobs in progress</span><b id="e-open">—</b></div><div class="kpi"><span>Paid to you</span><b id="e-paid">—</b></div></div></section>
 </main>
 
 <div class="scrim"></div>
@@ -39,7 +39,8 @@
 <script src="js/dash.js"></script><script src="js/store.js"></script>
 <script>
 async function render() {
-  const jobs = await api("requests");
+  const jobs = await api("requests").catch(e => { if (!$("#in")._html) setHTML("#in", `<tr><td colspan="7" class="muted">Could not load: ${esc(e.message)}</td></tr>`); throw e; });
+  $("#e-paid").textContent = fmtINR(jobs.reduce((t, r) => t + r.paid_out, 0));
   const sum = f => fmtINR(jobs.filter(f).reduce((t, r) => t + (r.fee || 0), 0));
   $("#e-done").textContent = sum(r => r.status === "Delivered");
   $("#e-open").textContent = sum(r => r.status === "Accepted" || r.status === "Shot");
@@ -48,7 +49,7 @@ async function render() {
     const own = places.flatMap(p => p.captures.filter(c => c.pilot_name !== undefined).map(c => ({ ...c, place: p })));
     setHTML("#cv", own.length ? own.map(c => `<tr><td>${esc(c.place.name)}</td><td>${esc(c.place.city)}</td><td>${fmtDate(c.date)}</td><td><span class="st st-${c.status}">${c.status === "approved" ? "approved" : "waiting for SPIM"}</span></td></tr>`).join("") : `<tr><td colspan="4" class="muted">No shoots yet.</td></tr>`);
   }).catch(() => { setHTML("#cv", `<tr><td colspan="4" class="muted">Could not load your shoots.</td></tr>`); });
-  setHTML("#in", jobs.length ? jobs.map(r => `<tr><td>R-${r.id}</td><td>${esc(r.area)}</td><td>${esc(r.deliverables)}</td><td>${fmtDate(r.deadline) || "—"}</td><td>${r.fee != null ? fmtINR(r.fee) : "—"}</td><td><span class="st st-${r.status}">${r.status}</span></td><td>${
+  setHTML("#in", jobs.length ? jobs.map(r => `<tr><td>R-${r.id}</td><td>${esc(r.area)}</td><td>${esc(r.deliverables)}</td><td>${fmtDate(r.deadline) || "—"}</td><td>${r.fee != null ? fmtINR(r.fee) : "—"}${r.paid_out ? `<span class="sub">Paid ${fmtINR(r.paid_out)}</span>` : ""}</td><td><span class="st st-${r.status}">${r.status}</span></td><td>${
     r.status === "Assigned" ? `<button class="btn pri" data-r="accept" data-id="${r.id}">Accept</button><button class="btn no" data-r="decline" data-id="${r.id}">Decline</button>`
     : r.status === "Accepted" ? `<button class="btn pri" data-r="shot" data-id="${r.id}">Mark as shot</button>` : ""}</td></tr>`).join("")
     : `<tr><td colspan="7" class="muted">No jobs yet.</td></tr>`);

@@ -316,3 +316,13 @@ option{background:#0B2545;color:#fff}.light option{background:#fff;color:#0B2545
   .hero-map{opacity:.45}
   .hero-cap{position:relative;right:auto;bottom:auto;width:auto;order:3;margin:26px 20px 0}
 }
+
+/* failure states and small-screen fixes */
+.success.error{border-color:var(--warn);color:var(--warn)}
+.check a{color:var(--aqua-300)}
+.hero-cap:empty{display:none}
+.map-note{position:absolute;z-index:600;left:12px;right:12px;top:50%;text-align:center;background:var(--navy-950);color:#fff;border-radius:8px;padding:12px;font-size:13px}
+.load-fail{display:grid;place-items:center;height:100%;padding:20px;text-align:center;font-size:13px}
+@media(max-width:960px){.row2,.field,.split>*,.ex-grid>*,.wrap>*{min-width:0}.field input,.field select,.field textarea{max-width:100%}}
+@media(max-width:480px){.row2{grid-template-columns:1fr}}
+.notice h1{font-size:44px;margin:16px 0}.notice h2{font-size:24px;margin:28px 0 8px}.notice a{color:#0E8F9A}

@@ -30,7 +30,7 @@
   </div>
 
   <section class="d-sec" id="board" style="padding:0"><h2>Request board</h2><p>Set the price, then assign a pilot, open it to city pilots, or use the in-house team.</p>
-    <div class="panel"><table class="t"><thead><tr><th>ID</th><th>Builder</th><th>Area</th><th>Deliver</th><th>Budget</th><th>Price / pilot / us</th><th>Status</th><th></th></tr></thead><tbody id="rb"><tr><td colspan="8" class="muted">Loading…</td></tr></tbody></table></div></section>
+    <div class="panel"><table class="t"><thead><tr><th>ID</th><th>Builder</th><th>Area</th><th>Deliver</th><th>Budget</th><th>Price / pilot / us</th><th>Paid</th><th>Status</th><th></th></tr></thead><tbody id="rb"><tr><td colspan="9" class="muted">Loading…</td></tr></tbody></table></div></section>
 
   <section class="d-sec" id="papers" style="padding:0"><h2>Pilot papers</h2><p>A pilot can only be given a job, or accept one, with a certificate and insurance that are in date.</p>
     <div class="panel"><table class="t"><thead><tr><th>Pilot</th><th>City</th><th>Certificate</th><th>Drone UIN</th><th>Insurance until</th><th>Cleared</th></tr></thead><tbody id="pp"><tr><td colspan="6" class="muted">Loading…</td></tr></tbody></table></div>
@@ -79,11 +79,32 @@
   </form>
 </aside>
 
+<aside class="drawer" id="pay" aria-label="Payments">
+  <h2>Payments</h2><p id="pay-title" class="muted" style="margin-bottom:12px;font-size:13px"></p>
+  <ul class="pay-list" id="pay-list"></ul>
+  <form id="pay-form">
+    <div class="field"><label class="f" for="pk">Record</label><select id="pk"><option value="builder">Received from builder</option><option value="pilot">Paid to pilot</option></select></div>
+    <div class="row2"><div class="field"><label class="f" for="pa">Amount (₹)</label><input id="pa" type="number" min="1" required></div><div class="field"><label class="f" for="pd">Date</label><input id="pd" type="date" required></div></div>
+    <div class="field"><label class="f" for="pf">Reference (UPI or bank ID, or "cash")</label><input id="pf" maxlength="100" required></div>
+    <button class="pill" type="submit">Save payment</button> <button class="btn" type="button" data-close>Close</button>
+  </form>
+  <p class="muted" style="margin-top:12px;font-size:12px">This only records money you moved yourself. Nothing is charged or sent from here.</p>
+</aside>
+
 <script src="data.js"></script><script src="js/dash.js"></script><script src="js/store.js"></script>
 <script>
 const D = ZONEIQ;
 let list = [], pilots = [];
+function extras(r) {
+  const b = [];
+  if (r.price) b.push(`<button class="btn" data-pay="${r.id}">Payments</button>`);
+  if (r.status !== "Cancelled") b.push(`<button class="btn" data-tour="${r.id}">${r.tour_url ? "Change tour link" : "Add tour link"}</button>`);
+  if (!["Delivered", "Cancelled"].includes(r.status)) b.push(`<button class="btn no" data-cancel="${r.id}">Cancel order</button>`);
+  return b.join(" ");
+}
+const paidText = r => [r.price ? `Builder ${fmtINR(r.paid)} of ${fmtINR(r.price)}` : "", r.fee && (r.pilot_id || r.paid_out) ? `Pilot ${fmtINR(r.paid_out)} of ${fmtINR(r.fee)}` : ""].filter(Boolean).join("<br>") || "—";
 function action(r) {
+  if (r.status === "Cancelled") return "";
   if (r.status === "New") return `<button class="btn pri" data-as="${r.id}">${r.deliverables === "Existing tour" ? "Price &amp; deliver" : "Price &amp; assign"}</button>`;
   if (r.status === "Shot" || (r.status === "Accepted" && r.assign === "house")) return `<button class="btn pri" data-done="${r.id}">Approve &amp; deliver</button>`;
   return `<small class="muted">${esc(r.pilot || { any: "Open to city pilots", house: "In-house team", existing: "Existing tour" }[r.assign] || "")}</small>`;
@@ -93,14 +114,15 @@ function failed(sel, n, e) { if (!$(sel)._html) setHTML(sel, `<tr><td colspan="$
 async function render() {
   drawLeads().catch(e => failed("#ld", 6, e));
   drawUsers().catch(e => failed("#ul", 5, e));
-  [list, pilots] = await Promise.all([api("requests"), api("pilots")]);
+  [list, pilots] = await Promise.all([api("requests"), api("pilots")]).catch(e => { failed("#rb", 9, e); throw e; });
   renderPapers(); await renderShoots();
   drawDemand();
   $("#k1").textContent = pilots.length;
-  $("#k3").textContent = list.filter(r => r.status !== "Delivered").length;
+  $("#k3").textContent = list.filter(r => !["Delivered", "Cancelled"].includes(r.status)).length;
   $("#k4").textContent = list.filter(r => r.status === "Shot").length;
   $("#k5").textContent = fmtINR(list.filter(r => r.status === "Delivered" && r.price).reduce((t, r) => t + r.price - r.fee, 0));
-  setHTML("#rb", list.length ? list.map(r => `<tr><td>R-${r.id}</td><td>${esc(r.builder)}</td><td>${esc(r.area)}, ${esc(r.city)}</td><td>${esc(r.deliverables)}</td><td>${r.budget ? fmtINR(r.budget) : "—"}</td><td>${r.price ? `${fmtINR(r.price)} / ${fmtINR(r.fee)} / <b>${fmtINR(r.price - r.fee)}</b>` : "—"}</td><td><span class="st st-${r.status}">${r.status}</span></td><td>${action(r)}</td></tr>`).join("") : `<tr><td colspan="8" class="muted">No requests yet.</td></tr>`);
+  setHTML("#rb", list.length ? list.map(r => `<tr><td>R-${r.id}</td><td>${esc(r.builder)}</td><td>${esc(r.area)}, ${esc(r.city)}</td><td>${esc(r.deliverables)}</td><td>${r.budget ? fmtINR(r.budget) : "—"}</td><td>${r.price ? `${fmtINR(r.price)} / ${fmtINR(r.fee)} / <b>${fmtINR(r.price - r.fee)}</b>` : "—"}</td><td>${paidText(r)}</td><td><span class="st st-${r.status}">${r.status}</span>${r.status === "Cancelled" ? `<span class="sub">By ${r.cancelled_by === "builder" ? "builder" : "SPIM"}${r.cancel_reason ? ": " + esc(r.cancel_reason) : ""}</span>` : ""}${r.tour_url ? `<span class="sub"><a href="${esc(r.tour_url)}" target="_blank" rel="noopener noreferrer">Tour link</a></span>` : ""}</td><td>${action(r)} ${extras(r)}</td></tr>`).join("") : `<tr><td colspan="9" class="muted">No requests yet.</td></tr>`);
+  if ($("#pay.on")) drawPays();
 }
 function fillPapers() {
   const p = pilots.find(x => x.id === +$("#cp").value) || {};
@@ -129,7 +151,7 @@ $("#comp-form").addEventListener("submit", e => {
 });
 start("admin", render);
 function drawDemand() {
-  const n = {}; list.forEach(r => { const k = r.area + "|" + r.city; n[k] = (n[k] || 0) + 1; });
+  const n = {}; list.filter(r => r.status !== "Cancelled").forEach(r => { const k = r.area + "|" + r.city; n[k] = (n[k] || 0) + 1; });
   const top = Object.entries(n).sort((a, b) => b[1] - a[1]).slice(0, 15), max = top.length ? top[0][1] : 1;
   setHTML("#heat", top.length ? top.map(([k, c]) => { const [area, city] = k.split("|"); return `<div style="background:rgba(19,49,92,${.35 + .65 * c / max})"><span>${esc(area)}</span><b>${c}</b><small>${esc(city)}</small></div>`; }).join("") : `<p class="muted">No requests yet.</p>`);
 }
@@ -172,6 +194,35 @@ $("#inhouse").addEventListener("click", () => assign("house", "Assigned to in-ho
 $("#user-form").addEventListener("submit", e => {
   e.preventDefault();
   act(async () => { await api("users", { name: $("#un").value, email: $("#ue").value, password: $("#up").value, role: $("#ur").value, city: $("#uc").value }); e.target.reset(); return "Account created"; }, render);
+});
+let payFor = 0;
+function drawPays() {
+  const r = list.find(x => x.id === payFor); if (!r) return;
+  $("#pay-title").textContent = `R-${r.id} · price ${fmtINR(r.price || 0)}, pilot ${fmtINR(r.fee || 0)}`;
+  setHTML("#pay-list", r.payments.length ? r.payments.map(y => `<li><span>${fmtDate(y.date)} · ${y.kind === "builder" ? "from builder" : "to pilot"} · <b>${fmtINR(y.amount)}</b> · ${esc(y.ref)}</span><button class="btn no" type="button" data-unpay="${y.id}">Remove</button></li>`).join("") : `<li class="muted">Nothing recorded yet.</li>`);
+}
+$("#pay-form").addEventListener("submit", e => {
+  e.preventDefault();
+  act(async () => { await api(`requests/${payFor}/pay`, { kind: $("#pk").value, amount: +$("#pa").value, date: $("#pd").value, ref: $("#pf").value }); e.target.reset(); return "Payment recorded"; }, render);
+});
+document.addEventListener("click", e => {
+  const p = e.target.closest("[data-pay]");
+  if (p) { if (payFor !== +p.dataset.pay) $("#pay-form").reset(); payFor = +p.dataset.pay; $("#pd").max = new Date().toLocaleDateString("en-CA"); if (!$("#pd").value) $("#pd").value = $("#pd").max; drawPays(); openDrawer("pay"); }
+  const u = e.target.closest("[data-unpay]");
+  if (u && confirm("Remove this payment record?")) act(async () => { await api(`payments/${u.dataset.unpay}/delete`, {}); return "Payment removed"; }, render);
+  const t = e.target.closest("[data-tour]");
+  if (t) {
+    const r = list.find(x => x.id === +t.dataset.tour);
+    const url = prompt(`Hookbot tour link for R-${r.id}. The builder sees it once the order is delivered. Leave empty to remove it.`, r.tour_url || "");
+    if (url !== null) act(async () => { await api(`requests/${r.id}/tour`, { url }); return url.trim() ? "Tour link saved" : "Tour link removed"; }, render);
+  }
+  const x = e.target.closest("[data-cancel]");
+  if (x) {
+    const reason = prompt(`Cancel order R-${x.dataset.cancel}? This can't be undone. Type the reason the builder will see:`);
+    if (reason === null) return;
+    if (!reason.trim()) return toast("Type a reason to cancel the order");
+    act(async () => { await api(`requests/${x.dataset.cancel}/cancel`, { reason }); return "Order cancelled"; }, render);
+  }
 });
 document.addEventListener("click", e => {
   const s = e.target.closest("[data-as]"); if (s) open(+s.dataset.as);

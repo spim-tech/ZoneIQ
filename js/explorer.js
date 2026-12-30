@@ -97,7 +97,11 @@
     map = L.map("map", { zoomSnap: .25, scrollWheelZoom: false }).setView(D.cityCenters[state.city], 11);
     tiles.dark = L.tileLayer(ZQ_MAPS.dark.url, { attribution: ZQ_MAPS.dark.attr, maxZoom: ZQ_MAPS.dark.maxZoom }).addTo(map);
     tiles.sat = L.tileLayer(ZQ_MAPS.sat.url, { attribution: ZQ_MAPS.sat.attr, maxZoom: ZQ_MAPS.sat.maxZoom });
-    cluster = L.markerClusterGroup({
+    // if the tiles can't be fetched, say so and point to the list
+    let loaded = 0, failed = 0;
+    const note = $("#map-note");
+    Object.values(tiles).forEach(t => t.on("tileload", () => { loaded++; note.hidden = true; }).on("tileerror", () => { if (++failed > 3 && !loaded) note.hidden = false; }));
+    cluster = !L.markerClusterGroup ? L.layerGroup().addTo(map) : L.markerClusterGroup({
       showCoverageOnHover: false, maxClusterRadius: 46, spiderfyOnMaxZoom: true,
       iconCreateFunction: c => L.divIcon({ html: `<div class="zc"><span>${c.getChildCount()}</span></div>`, className: "zc-wrap", iconSize: [44, 44] })
     }).addTo(map);
@@ -225,5 +229,6 @@
   $("#dialog-close").addEventListener("click", () => dialog.close());
 
   initMap();
+  if (!map) setView("list"); // the list works without the map library
   refresh(true);
 })();

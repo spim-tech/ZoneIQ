@@ -130,6 +130,7 @@
       <div class="ex-main">
         <div class="map-shell" id="map-shell">
           <div id="map" aria-label="Coverage map"></div>
+          <p class="map-note" id="map-note" role="status" hidden>Map background could not load. Use the List view.</p>
           <div class="map-ui">
             <button type="button" data-base="dark" aria-pressed="true">Dark</button>
             <button type="button" data-base="sat" aria-pressed="false">Satellite</button>
@@ -258,16 +259,16 @@
     </div>
     <form class="card-form reveal" data-lead="pilot" aria-label="Pilot registration">
       <div class="row2">
-        <div class="field"><label class="f" for="pn">Name</label><input id="pn" required></div>
+        <div class="field"><label class="f" for="pn">Name</label><input id="pn" maxlength="100" required></div>
         <div class="field"><label class="f" for="pc">City</label><select id="pc" class="city-select" data-target="pa-box" required></select></div>
       </div>
       <div class="row2">
-        <div class="field"><label class="f" for="pd">Drone model</label><input id="pd"></div>
-        <div class="field"><label class="f" for="pl">DGCA licence no.</label><input id="pl"></div>
+        <div class="field"><label class="f" for="pd">Drone model</label><input id="pd" maxlength="100"></div>
+        <div class="field"><label class="f" for="pl">DGCA licence no.</label><input id="pl" maxlength="100"></div>
       </div>
-      <div class="field"><label class="f" for="pm">Email or phone</label><input id="pm" required></div>
+      <div class="field"><label class="f" for="pm">Email or phone</label><input id="pm" required maxlength="200" autocomplete="email"></div>
       <div class="field"><label class="f">Service areas</label><div class="area-chips" id="pa-box"><small>Choose a city first</small></div></div>
-      <label class="check"><input type="checkbox" required> I agree to be contacted about ZoneIQ.</label>
+      <label class="check"><input type="checkbox" required> <span>I agree to be contacted about ZoneIQ. <a href="privacy.html" target="_blank" rel="noopener">Privacy notice</a></span></label>
       <button class="pill" type="submit">Register interest</button>
       <div class="success" role="status"></div>
       <p class="fake-note"><a href="login.html" style="color:var(--aqua-300)">Already have an account? Log in →</a></p>
@@ -290,7 +291,6 @@
         <h3>Self-hosted</h3>
         <p class="muted" style="margin-top:8px">Keep control. We guide you in three steps.</p>
         <ol><li>Host the content on your own space</li><li>Give us the link or embed code</li><li>We show it inside the tour</li></ol>
-        <p class="muted" style="font-size:12.5px">Each coverage entry records that required airspace permissions were held (India Drone Rules 2021, Digital Sky zones).</p>
       </div>
     </div>
   </div>
@@ -324,18 +324,18 @@
     </div>
     <form class="card-form" data-lead="contact">
       <div id="fields-builder">
-        <div class="row2"><div class="field"><label class="f" for="bn">Name</label><input id="bn" required></div><div class="field"><label class="f" for="be">Email</label><input id="be" type="email" required></div></div>
-        <div class="row2"><div class="field"><label class="f" for="bc">Company</label><input id="bc"></div><div class="field"><label class="f" for="ba">City</label><select id="ba" class="city-select" data-target="barea"></select></div></div>
+        <div class="row2"><div class="field"><label class="f" for="bn">Name</label><input id="bn" maxlength="100" required></div><div class="field"><label class="f" for="be">Email</label><input id="be" type="email" maxlength="200" required></div></div>
+        <div class="row2"><div class="field"><label class="f" for="bc">Company</label><input id="bc" maxlength="100"></div><div class="field"><label class="f" for="ba">City</label><select id="ba" class="city-select" data-target="barea"></select></div></div>
         <div class="field"><label class="f" for="barea">Area</label><select id="barea"><option value="">Select a city first</option></select></div>
-        <div class="field"><label class="f" for="bm">What do you need?</label><textarea id="bm" rows="3"></textarea></div>
+        <div class="field"><label class="f" for="bm">What do you need?</label><textarea id="bm" rows="3" maxlength="700"></textarea></div>
       </div>
       <div id="fields-pilot" hidden>
-        <div class="row2"><div class="field"><label class="f" for="cn">Name</label><input id="cn"></div><div class="field"><label class="f" for="ce">Email</label><input id="ce" type="email"></div></div>
-        <div class="row2"><div class="field"><label class="f" for="cd">Drone model</label><input id="cd"></div><div class="field"><label class="f" for="cl">DGCA licence no.</label><input id="cl"></div></div>
+        <div class="row2"><div class="field"><label class="f" for="cn">Name</label><input id="cn" maxlength="100"></div><div class="field"><label class="f" for="ce">Email</label><input id="ce" type="email" maxlength="200"></div></div>
+        <div class="row2"><div class="field"><label class="f" for="cd">Drone model</label><input id="cd" maxlength="100"></div><div class="field"><label class="f" for="cl">DGCA licence no.</label><input id="cl" maxlength="100"></div></div>
         <div class="field"><label class="f" for="ccity">City</label><select id="ccity" class="city-select" data-target="cs-box"></select></div>
         <div class="field"><label class="f">Service areas</label><div class="area-chips" id="cs-box"><small>Choose a city first</small></div></div>
       </div>
-      <label class="check"><input type="checkbox" required> I agree to be contacted about ZoneIQ.</label>
+      <label class="check"><input type="checkbox" required> <span>I agree to be contacted about ZoneIQ. <a href="privacy.html" target="_blank" rel="noopener">Privacy notice</a></span></label>
       <button class="pill" type="submit">Send enquiry</button>
       <div class="success" role="status"></div>
     </form>
@@ -344,7 +344,7 @@
 
 <footer>
   <div class="wrap">
-    <div><a href="#top">ZoneIQ</a><a href="login.html">Log in</a><a href="#hosting">Hosting &amp; NOC</a></div>
+    <div><a href="#top">ZoneIQ</a><a href="login.html">Log in</a><a href="#hosting">Hosting &amp; NOC</a><a href="privacy.html">Privacy</a></div>
     <div>Coverage preview on this page is sample data · AI-generated visuals are mood only</div>
   </div>
 </footer>

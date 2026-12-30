@@ -20,11 +20,30 @@ async function start(role, render) {
       try { await api("logout", {}); location.href = "login.html"; } catch (x) { if (x.status === 401) location.href = "login.html"; else toast(x.message); }
     });
     await render(me);
-    setInterval(() => render(me).catch(e => { if (e.status === 401) location.replace("login.html"); }), 15000);
+    drawAlerts();
+    setInterval(() => { render(me).catch(e => { if (e.status === 401) location.replace("login.html"); }); drawAlerts(); }, 15000);
   } catch (e) {
     if (e.status === 401) location.replace("login.html");
     else { toast(e.message + " Retrying…"); setTimeout(() => location.reload(), 10000); }
   }
+}
+/* "New for you": changes to your orders since you last marked them as read */
+let news = [];
+async function drawAlerts() {
+  try { news = await api("alerts"); } catch (e) { return; } // keeps what is on screen; the page itself reports errors
+  let box = $("#news");
+  if (!box) {
+    box = document.createElement("section"); box.id = "news"; box.className = "panel news"; box.setAttribute("aria-live", "polite");
+    $("main.d .d-head").after(box);
+    box.addEventListener("click", async e => {
+      if (!e.target.closest("button")) return;
+      try { await api("alerts/seen", { items: news.map(n => ({ id: n.id, state: n.state })) }); await drawAlerts(); } catch (x) { toast(x.message); }
+    });
+  }
+  box.hidden = !news.length;
+  document.title = document.title.replace(/^\(\d+\) /, "");
+  if (news.length) document.title = `(${news.length}) ${document.title}`;
+  setHTML("#news", `<div><b>New for you (${news.length})</b><button class="btn" type="button">Mark as read</button></div><ul>${news.map(n => `<li>${esc(n.msg)}</li>`).join("")}</ul>`);
 }
 /* Do something, show the result, redraw. */
 let busy = false, pressed = null;
