@@ -51,3 +51,6 @@ jobs:
           name: screens
           path: shot-*.jpg
           if-no-files-found: ignore
+      - name: Print map screenshots (test data only)
+        if: always()
+        run: for f in shot-map.jpg shot-phone-map.jpg; do [ -f $f ] && { echo "IMG $f $(base64 -w0 $f)"; }; done; true
