@@ -13,8 +13,8 @@
   <a class="nav" href="#library">Delivered content</a>
   <a class="nav" href="coverage.html">Coverage map</a>
   <a class="nav" href="account.html">Change password</a>
-  <a class="nav" href="login.html">Switch role</a>
-  <div class="who"><b id="who-role">Builder (demo)</b>Builder account</div>
+  <a class="nav" href="login.html">Log out</a>
+  <div class="who"><b id="who-role">…</b>Builder account</div>
 </aside>
 <main class="d">
   <div class="d-head">
@@ -23,20 +23,20 @@
   </div>
 
   <div class="cards">
-    <div class="kpi"><span>Open requests</span><b id="k-open">0</b></div>
-    <div class="kpi"><span>Delivered</span><b id="k-del">0</b></div>
-    <div class="kpi"><span>Places covered</span><b id="k-cov">0</b></div>
-    <div class="kpi"><span>Tours delivered</span><b id="k-tours">0</b></div>
+    <div class="kpi"><span>Open requests</span><b id="k-open">—</b></div>
+    <div class="kpi"><span>Delivered</span><b id="k-del">—</b></div>
+    <div class="kpi"><span>Places covered</span><b id="k-cov">—</b></div>
+    <div class="kpi"><span>Tours delivered</span><b id="k-tours">—</b></div>
   </div>
 
   <section class="d-sec" id="requests" style="padding:0">
-    <h2>My requests</h2><p>New → Assigned → Shot → QA → Delivered</p>
-    <div class="panel"><table class="t"><thead><tr><th>ID</th><th>Area</th><th>Deliverables</th><th>Deadline</th><th>Budget</th><th>Price</th><th>Status</th></tr></thead><tbody id="rq"></tbody></table></div>
+    <h2>My requests</h2><p>New → Assigned → Accepted → Shot → Delivered</p>
+    <div class="panel"><table class="t"><thead><tr><th>ID</th><th>Area</th><th>Deliverables</th><th>Deadline</th><th>Budget</th><th>Price</th><th>Status</th></tr></thead><tbody id="rq"><tr><td colspan="7" class="muted">Loading…</td></tr></tbody></table></div>
   </section>
 
   <section class="d-sec" id="library" style="padding:0">
     <h2>Delivered content</h2><p>Jobs SPIM has delivered to you.</p>
-    <div class="tile-lib" id="lib"></div>
+    <div class="tile-lib" id="lib"><p class="muted">Loading…</p></div>
   </section>
 </main>
 
@@ -62,8 +62,8 @@ async function render() {
   const mine = await api("requests"), done = mine.filter(r => r.status === "Delivered");
   $("#k-open").textContent = mine.length - done.length;
   $("#k-del").textContent = $("#k-tours").textContent = done.length;
-  $("#rq").innerHTML = mine.length ? mine.map(r => `<tr><td>R-${r.id}</td><td>${esc(r.area)}, ${esc(r.city)}</td><td>${esc(r.deliverables)}</td><td>${esc(r.deadline) || "—"}</td><td>${r.budget ? fmtINR(r.budget) : "—"}</td><td>${r.price ? fmtINR(r.price) : "—"}</td><td><span class="st st-${r.status}">${r.status}</span></td></tr>`).join("") : `<tr><td colspan="7" class="muted">No requests yet.</td></tr>`;
-  $("#lib").innerHTML = done.length ? done.map(r => `<div class="tile"><div class="th"></div><div class="b"><b>${esc(r.area)}</b>${esc(r.deliverables)}<br><span class="hosted">Delivered ✓</span></div></div>`).join("") : `<p class="muted">Nothing delivered yet.</p>`;
+  setHTML("#rq", mine.length ? mine.map(r => `<tr><td>R-${r.id}</td><td>${esc(r.area)}, ${esc(r.city)}</td><td>${esc(r.deliverables)}</td><td>${fmtDate(r.deadline) || "—"}</td><td>${r.budget ? fmtINR(r.budget) : "—"}</td><td>${r.price ? fmtINR(r.price) : "—"}</td><td><span class="st st-${r.status}">${r.status}</span></td></tr>`).join("") : `<tr><td colspan="7" class="muted">No requests yet.</td></tr>`);
+  setHTML("#lib", done.length ? done.map(r => `<div class="tile"><div class="th"></div><div class="b"><b>${esc(r.area)}</b>${esc(r.deliverables)}<br><span class="hosted">Delivered ✓</span></div></div>`).join("") : `<p class="muted">Nothing delivered yet.</p>`);
 }
 $("#req-form").addEventListener("submit", e => {
   e.preventDefault();

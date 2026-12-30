@@ -17,23 +17,23 @@
   <a class="nav" href="#accounts">Accounts</a>
   <a class="nav" href="coverage.html">Coverage map</a>
   <a class="nav" href="account.html">Change password</a>
-  <a class="nav" href="login.html">Switch role</a>
-  <div class="who"><b id="who-role">Admin (demo)</b>Platform operator</div>
+  <a class="nav" href="login.html">Log out</a>
+  <div class="who"><b id="who-role">…</b>Platform operator</div>
 </aside>
 <main class="d">
   <div class="d-head"><div><span class="eyebrow" style="color:#0E8F9A">Admin</span><h1>Operations</h1></div></div>
   <div class="cards">
-    <div class="kpi"><span>Pilot accounts</span><b id="k1">0</b></div>
-    <div class="kpi"><span>Open requests</span><b id="k3">0</b></div>
-    <div class="kpi"><span>To quality check</span><b id="k4">0</b></div>
-    <div class="kpi"><span>Our share, delivered</span><b id="k5">₹0</b></div>
+    <div class="kpi"><span>Pilot accounts</span><b id="k1">—</b></div>
+    <div class="kpi"><span>Open requests</span><b id="k3">—</b></div>
+    <div class="kpi"><span>To quality check</span><b id="k4">—</b></div>
+    <div class="kpi"><span>Our share, delivered</span><b id="k5">—</b></div>
   </div>
 
   <section class="d-sec" id="board" style="padding:0"><h2>Request board</h2><p>Set the price, then assign a pilot, open it to city pilots, or use the in-house team.</p>
-    <div class="panel"><table class="t"><thead><tr><th>ID</th><th>Builder</th><th>Area</th><th>Deliver</th><th>Budget</th><th>Price / pilot / us</th><th>Status</th><th></th></tr></thead><tbody id="rb"></tbody></table></div></section>
+    <div class="panel"><table class="t"><thead><tr><th>ID</th><th>Builder</th><th>Area</th><th>Deliver</th><th>Budget</th><th>Price / pilot / us</th><th>Status</th><th></th></tr></thead><tbody id="rb"><tr><td colspan="8" class="muted">Loading…</td></tr></tbody></table></div></section>
 
   <section class="d-sec" id="papers" style="padding:0"><h2>Pilot papers</h2><p>A pilot can only be given a job, or accept one, with a certificate and insurance that are in date.</p>
-    <div class="panel"><table class="t"><thead><tr><th>Pilot</th><th>City</th><th>Certificate</th><th>Drone UIN</th><th>Insurance until</th><th>Cleared</th></tr></thead><tbody id="pp"></tbody></table></div>
+    <div class="panel"><table class="t"><thead><tr><th>Pilot</th><th>City</th><th>Certificate</th><th>Drone UIN</th><th>Insurance until</th><th>Cleared</th></tr></thead><tbody id="pp"><tr><td colspan="6" class="muted">Loading…</td></tr></tbody></table></div>
     <form class="panel" id="comp-form" style="padding:24px;max-width:420px;margin-top:16px">
       <div class="field"><label class="f" for="cp">Pilot</label><select id="cp" required></select></div>
       <div class="field"><label class="f" for="cn">Remote pilot certificate number</label><input id="cn" maxlength="40"></div>
@@ -44,15 +44,15 @@
     </form></section>
 
   <section class="d-sec" id="shoots" style="padding:0"><h2>Shoots to approve</h2><p>Builders see a shoot on the coverage map only after you approve it.</p>
-    <div class="panel"><table class="t"><thead><tr><th>Place</th><th>Shot on</th><th>Pilot</th><th>Note</th><th></th></tr></thead><tbody id="sq"></tbody></table></div></section>
+    <div class="panel"><table class="t"><thead><tr><th>Place</th><th>Shot on</th><th>Pilot</th><th>Note</th><th></th></tr></thead><tbody id="sq"><tr><td colspan="5" class="muted">Loading…</td></tr></tbody></table></div></section>
 
-  <section class="d-sec" id="demand" style="padding:0"><h2>Demand</h2><p>Real builder requests by area.</p><div class="heat" id="heat"></div></section>
+  <section class="d-sec" id="demand" style="padding:0"><h2>Demand</h2><p>Real builder requests by area.</p><div class="heat" id="heat"><p class="muted">Loading…</p></div></section>
 
   <section class="d-sec" id="leads" style="padding:0"><h2>Enquiries</h2><p>Sent from the public website. Delete them when no longer needed.</p>
-    <div class="panel"><table class="t"><thead><tr><th>Date</th><th>Type</th><th>Name</th><th>Contact</th><th>Details</th><th></th></tr></thead><tbody id="ld"></tbody></table></div></section>
+    <div class="panel"><table class="t"><thead><tr><th>Date</th><th>Type</th><th>Name</th><th>Contact</th><th>Details</th><th></th></tr></thead><tbody id="ld"><tr><td colspan="6" class="muted">Loading…</td></tr></tbody></table></div></section>
 
   <section class="d-sec" id="accounts" style="padding:0"><h2>Accounts</h2><p>Create a login for a builder, pilot or team member. Share the password with them privately. Disable an account to block it but keep its records.</p>
-    <div class="panel" style="margin-bottom:16px;overflow-x:auto"><table class="t"><thead><tr><th>Name</th><th>Email</th><th>Role</th><th>Status</th><th></th></tr></thead><tbody id="ul"></tbody></table></div>
+    <div class="panel" style="margin-bottom:16px;overflow-x:auto"><table class="t"><thead><tr><th>Name</th><th>Email</th><th>Role</th><th>Status</th><th></th></tr></thead><tbody id="ul"><tr><td colspan="5" class="muted">Loading…</td></tr></tbody></table></div>
     <form class="panel" id="user-form" style="padding:24px;max-width:420px">
       <div class="field"><label class="f" for="un">Name</label><input id="un" required></div>
       <div class="field"><label class="f" for="ue">Email</label><input id="ue" type="email" required></div>
@@ -68,12 +68,14 @@
   <h2>Assign request</h2><p id="as-title" class="muted" style="margin-bottom:16px;font-size:13px"></p>
   <form id="as-form">
     <div class="row2"><div class="field"><label class="f" for="pr">Builder pays (₹)</label><input id="pr" type="number" min="1" required></div><div class="field"><label class="f" for="fee">Pilot gets (₹)</label><input id="fee" type="number" min="0" required></div></div>
+    <div id="who-shoots">
     <div class="field"><label class="f">Method</label>
       <div class="pick"><label><input type="radio" name="m" checked value="one"> Match pilot</label><label><input type="radio" name="m" value="any"> Open to city pilots</label></div></div>
     <div class="field"><label class="f" for="pl">Pilot</label><select id="pl"></select></div>
+    </div>
     <button class="pill" type="submit">Confirm</button> <button class="btn" type="button" data-close>Cancel</button>
     <hr style="margin:24px 0;border:0;border-top:1px solid rgba(11,37,69,.12)">
-    <button class="btn warn" type="button" id="inhouse">No pilot available, assign to in-house team</button>
+    <button class="btn warn" type="button" id="inhouse" style="border-radius:8px">No pilot available, assign to in-house team</button>
   </form>
 </aside>
 
@@ -86,9 +88,11 @@ function action(r) {
   if (r.status === "Shot" || (r.status === "Accepted" && r.assign === "house")) return `<button class="btn pri" data-done="${r.id}">Approve &amp; deliver</button>`;
   return `<small class="muted">${esc(r.pilot || { any: "Open to city pilots", house: "In-house team", existing: "Existing tour" }[r.assign] || "")}</small>`;
 }
+// a section that never loaded must say so; one that did keeps its last data
+function failed(sel, n, e) { if (!$(sel)._html) setHTML(sel, `<tr><td colspan="${n}" class="muted">Could not load: ${esc(e.message)}</td></tr>`); }
 async function render() {
-  drawLeads().catch(() => {});
-  drawUsers().catch(() => {});
+  drawLeads().catch(e => failed("#ld", 6, e));
+  drawUsers().catch(e => failed("#ul", 5, e));
   [list, pilots] = await Promise.all([api("requests"), api("pilots")]);
   renderPapers(); await renderShoots();
   drawDemand();
@@ -96,23 +100,27 @@ async function render() {
   $("#k3").textContent = list.filter(r => r.status !== "Delivered").length;
   $("#k4").textContent = list.filter(r => r.status === "Shot").length;
   $("#k5").textContent = fmtINR(list.filter(r => r.status === "Delivered" && r.price).reduce((t, r) => t + r.price - r.fee, 0));
-  $("#rb").innerHTML = list.length ? list.map(r => `<tr><td>R-${r.id}</td><td>${esc(r.builder)}</td><td>${esc(r.area)}, ${esc(r.city)}</td><td>${esc(r.deliverables)}</td><td>${r.budget ? fmtINR(r.budget) : "—"}</td><td>${r.price ? `${fmtINR(r.price)} / ${fmtINR(r.fee)} / <b>${fmtINR(r.price - r.fee)}</b>` : "—"}</td><td><span class="st st-${r.status}">${r.status}</span></td><td>${action(r)}</td></tr>`).join("") : `<tr><td colspan="8" class="muted">No requests yet.</td></tr>`;
+  setHTML("#rb", list.length ? list.map(r => `<tr><td>R-${r.id}</td><td>${esc(r.builder)}</td><td>${esc(r.area)}, ${esc(r.city)}</td><td>${esc(r.deliverables)}</td><td>${r.budget ? fmtINR(r.budget) : "—"}</td><td>${r.price ? `${fmtINR(r.price)} / ${fmtINR(r.fee)} / <b>${fmtINR(r.price - r.fee)}</b>` : "—"}</td><td><span class="st st-${r.status}">${r.status}</span></td><td>${action(r)}</td></tr>`).join("") : `<tr><td colspan="8" class="muted">No requests yet.</td></tr>`);
 }
 function fillPapers() {
   const p = pilots.find(x => x.id === +$("#cp").value) || {};
   $("#cn").value = p.cert_no || ""; $("#ce").value = p.cert_expiry || ""; $("#cu").value = p.uin || ""; $("#ci").value = p.insurance_expiry || "";
 }
 function renderPapers() {
-  $("#pp").innerHTML = pilots.length ? pilots.map(p => `<tr><td>${esc(p.name)}</td><td>${esc(p.city)}</td><td>${esc(p.cert_no) || "—"}${p.cert_expiry ? `<br><small class="muted">until ${esc(p.cert_expiry)}</small>` : ""}</td><td>${esc(p.uin) || "—"}</td><td>${esc(p.insurance_expiry) || "—"}</td><td>${p.ok === undefined ? "Run db/002.sql" : p.ok ? "Yes" : "<b>No</b>"}</td></tr>`).join("") : `<tr><td colspan="6" class="muted">No pilot accounts yet.</td></tr>`;
+  setHTML("#pp", pilots.length ? pilots.map(p => `<tr><td>${esc(p.name)}</td><td>${esc(p.city)}</td><td>${esc(p.cert_no) || "—"}${p.cert_expiry ? `<br><small class="muted">until ${fmtDate(p.cert_expiry)}</small>` : ""}</td><td>${esc(p.uin) || "—"}</td><td>${fmtDate(p.insurance_expiry) || "—"}</td><td>${p.ok === undefined ? "Run db/002.sql" : p.ok ? "Yes" : "<b>No</b>"}</td></tr>`).join("") : `<tr><td colspan="6" class="muted">No pilot accounts yet.</td></tr>`);
   // only rebuild the picker when the pilots change, so a redraw never wipes what is being typed
   const key = pilots.map(p => p.id).join();
-  if ($("#cp").dataset.key !== key) { $("#cp").dataset.key = key; $("#cp").innerHTML = pilots.map(p => `<option value="${p.id}">${esc(p.name)}</option>`).join(""); fillPapers(); }
+  if ($("#cp").dataset.key !== key) {
+    const was = $("#cp").value;
+    $("#cp").dataset.key = key; $("#cp").innerHTML = pilots.map(p => `<option value="${p.id}">${esc(p.name)}</option>`).join("");
+    if (pilots.some(p => String(p.id) === was)) $("#cp").value = was; else fillPapers();
+  }
 }
 async function renderShoots() {
   let rows;
   try { rows = (await api("places")).flatMap(p => p.captures.filter(c => c.status === "pending").map(c => ({ ...c, place: p }))); }
-  catch (e) { if (e.status !== 503) throw e; $("#sq").innerHTML = `<tr><td colspan="5" class="muted">${esc(e.message)}</td></tr>`; return; }
-  $("#sq").innerHTML = rows.length ? rows.map(c => `<tr><td>${esc(c.place.name)}, ${esc(c.place.city)}</td><td>${esc(c.date)}</td><td>${esc(c.pilot_name)}</td><td>${esc(c.note)}</td><td><button class="btn pri" data-cap="${c.id}">Approve</button></td></tr>`).join("") : `<tr><td colspan="5" class="muted">Nothing waiting.</td></tr>`;
+  catch (e) { if (e.status !== 503) throw e; setHTML("#sq", `<tr><td colspan="5" class="muted">${esc(e.message)}</td></tr>`); return; }
+  setHTML("#sq", rows.length ? rows.map(c => `<tr><td>${esc(c.place.name)}, ${esc(c.place.city)}</td><td>${fmtDate(c.date)}</td><td>${esc(c.pilot_name)}</td><td>${esc(c.note)}</td><td><button class="btn pri" data-cap="${c.id}">Approve</button></td></tr>`).join("") : `<tr><td colspan="5" class="muted">Nothing waiting.</td></tr>`);
 }
 $("#cp").addEventListener("change", fillPapers);
 $("#comp-form").addEventListener("submit", e => {
@@ -123,13 +131,13 @@ start("admin", render);
 function drawDemand() {
   const n = {}; list.forEach(r => { const k = r.area + "|" + r.city; n[k] = (n[k] || 0) + 1; });
   const top = Object.entries(n).sort((a, b) => b[1] - a[1]).slice(0, 15), max = top.length ? top[0][1] : 1;
-  $("#heat").innerHTML = top.length ? top.map(([k, c]) => { const [area, city] = k.split("|"); return `<div style="background:rgba(19,49,92,${.35 + .65 * c / max})"><span>${esc(area)}</span><b>${c}</b><small>${esc(city)}</small></div>`; }).join("") : `<p class="muted">No requests yet.</p>`;
+  setHTML("#heat", top.length ? top.map(([k, c]) => { const [area, city] = k.split("|"); return `<div style="background:rgba(19,49,92,${.35 + .65 * c / max})"><span>${esc(area)}</span><b>${c}</b><small>${esc(city)}</small></div>`; }).join("") : `<p class="muted">No requests yet.</p>`);
 }
 let users = [], meId = 0;
 async function drawUsers() {
   [users, meId] = await Promise.all([api("users"), api("me").then(m => m.id)]);
-  $("#ul").innerHTML = users.map(u => `<tr><td>${esc(u.name)}</td><td>${esc(u.email)}</td><td>${esc(u.role)}${u.city ? " · " + esc(u.city) : ""}</td><td><span class="st st-${u.off ? "pending" : "approved"}">${u.off ? "disabled" : "active"}</span></td><td>${u.id === meId ? "<small class='muted'>You</small>" :
-    `<button class="btn" data-u="password" data-id="${u.id}">Reset password</button> <button class="btn" data-u="${u.off ? "enable" : "disable"}" data-id="${u.id}">${u.off ? "Enable" : "Disable"}</button>${u.used ? "" : ` <button class="btn no" data-u="delete" data-id="${u.id}">Delete</button>`}`}</td></tr>`).join("");
+  setHTML("#ul", users.map(u => `<tr><td>${esc(u.name)}</td><td>${esc(u.email)}</td><td>${esc(u.role)}${u.city ? " · " + esc(u.city) : ""}</td><td><span class="st st-${u.off ? "pending" : "approved"}">${u.off ? "disabled" : "active"}</span></td><td>${u.id === meId ? "<small class='muted'>You</small>" :
+    `<button class="btn" data-u="password" data-id="${u.id}">Reset password</button> <button class="btn" data-u="${u.off ? "enable" : "disable"}" data-id="${u.id}">${u.off ? "Enable" : "Disable"}</button>${u.used ? "" : ` <button class="btn no" data-u="delete" data-id="${u.id}">Delete</button>`}`}</td></tr>`).join(""));
 }
 document.addEventListener("click", e => {
   const b = e.target.closest("[data-u]"); if (!b) return;
@@ -142,7 +150,7 @@ document.addEventListener("click", e => {
 });
 async function drawLeads() {
   const l = await api("leads");
-  $("#ld").innerHTML = l.length ? l.map(x => `<tr><td>${esc(x.created)}</td><td>${esc(x.kind)}</td><td>${esc(x.name)}</td><td>${esc(x.contact)}</td><td>${esc(x.details)}</td><td><button class="btn no" data-lead-del="${x.id}">Delete</button></td></tr>`).join("") : `<tr><td colspan="6" class="muted">No enquiries yet.</td></tr>`;
+  setHTML("#ld", l.length ? l.map(x => `<tr><td>${fmtDate(x.created)}</td><td>${esc(x.kind)}</td><td>${esc(x.name)}</td><td>${esc(x.contact)}</td><td>${esc(x.details)}</td><td><button class="btn no" data-lead-del="${x.id}">Delete</button></td></tr>`).join("") : `<tr><td colspan="6" class="muted">No enquiries yet.</td></tr>`);
 }
 document.addEventListener("click", e => { const d = e.target.closest("[data-lead-del]"); if (d && confirm("Delete this enquiry?")) act(async () => { await api(`leads/${d.dataset.leadDel}/delete`, {}); return "Deleted"; }, render); });
 let cur = null;
@@ -151,7 +159,8 @@ function open(id) {
   const existing = cur.deliverables === "Existing tour";
   $("#as-title").textContent = `R-${cur.id} · ${cur.area}, ${cur.city}` + (existing ? " · existing tour (pilot amount is their resale share)" : "");
   $("#pr").value = cur.budget || ""; $("#fee").value = "";
-  $("#pl").innerHTML = pilots.filter(p => p.city === cur.city).map(p => `<option value="${p.id}">${esc(p.name)}${p.ok === false ? " (papers missing or expired)" : ""}</option>`).join("");
+  $("#pl").innerHTML = pilots.filter(p => p.city === cur.city).map(p => `<option value="${p.id}">${esc(p.name)}${p.ok === false ? " (papers missing or expired)" : ""}</option>`).join("") || `<option value="">No pilot in ${esc(cur.city)}</option>`;
+  $("#who-shoots").hidden = $("#inhouse").hidden = existing; // an existing tour needs no shoot
   openDrawer("assign");
 }
 function assign(to, msg) {

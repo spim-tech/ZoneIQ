@@ -15,7 +15,10 @@ async function start(role, render) {
     if (me.role !== role) return location.replace(PAGES[me.role]);
     $("#who-role").textContent = me.name;
     $("a[href='login.html']").textContent = "Log out";
-    $("a[href='login.html']").addEventListener("click", async e => { e.preventDefault(); await api("logout", {}); location.href = "login.html"; });
+    $("a[href='login.html']").addEventListener("click", async e => {
+      e.preventDefault();
+      try { await api("logout", {}); location.href = "login.html"; } catch (x) { if (x.status === 401) location.href = "login.html"; else toast(x.message); }
+    });
     await render(me);
     setInterval(() => render(me).catch(e => { if (e.status === 401) location.replace("login.html"); }), 15000);
   } catch (e) {
@@ -24,11 +27,17 @@ async function start(role, render) {
   }
 }
 /* Do something, show the result, redraw. */
-let busy = false;
+let busy = false, pressed = null;
+// remember which button started the action, so it can be greyed out while saving
+document.addEventListener("click", e => { pressed = e.target.closest("button"); }, true);
+document.addEventListener("submit", e => { pressed = e.submitter || pressed; }, true);
 async function act(fn, render) {
-  if (busy) return; // ignore double clicks while the last action is still saving
+  if (busy) return toast("Still saving, one moment…"); // no double submits
   busy = true;
+  const btn = pressed;
+  if (btn) btn.disabled = true;
   try { const msg = await fn(); closeDrawers(); if (msg) toast(msg); } catch (e) { toast(e.message); }
   await render().catch(() => {});
+  if (btn) btn.disabled = false;
   busy = false;
 }

@@ -1,11 +1,14 @@
-/* Coverage view: roads and sites, each with dated captures. Falls back to sample data when not logged in. */
+/* Coverage view: roads and sites, each with dated shoots. Sample data only for visitors who aren't logged in. */
 (function () {
   const G = ZQGeo, $ = id => document.getElementById(id);
   const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
-  let me = null, demo = false, places = [], sel = null, view = "all", cmp = null, drawing = null, upload = null;
+  const SHAPES_FROM = 13.5; // below this zoom, places are pins
+  let me = null, demo = false, places = [], sel = null, view = "all", cmp = null, drawing = null, upload = null, gapMark = null;
+  let cache = new Map();
 
   async function api(path, body) {
-    const res = await fetch("/api/" + path, body === undefined ? {} : { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
+    const res = await fetch("/api/" + path, body === undefined ? {} : { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) })
+      .catch(() => { throw new Error("No connection. Check your internet and try again."); });
     const data = await res.json().catch(() => null);
     if (!res.ok || data === null) throw Object.assign(new Error(data?.error || "Server is not available"), { status: res.status });
     return data;
@@ -21,100 +24,226 @@
       { id: 1, name: "Sample road, Kokapet", kind: "road", city: "Hyderabad", geometry: road, captures: [
         cap(11, "2026-05-14", road.slice(0, 2), 80), cap(12, "2026-10-21", road.slice(0, 3), 80)] },
       { id: 2, name: "Sample site, Kokapet north", kind: "site", city: "Hyderabad", geometry: site, captures: [
-        cap(21, "2025-08-03", rows(17.4010, 3), 60), cap(22, "2026-10-21", rows(17.4012, 6), 60)] },
+        cap(21, "2025-08-03", rows(17.4010, 3), 60), cap(22, "2026-10-21", rows(17.4012, 4), 60)] },
       { id: 3, name: "Sample site, Puppalguda (not shot)", kind: "site", city: "Hyderabad", geometry: [[17.4055, 78.3685], [17.4060, 78.3760], [17.3995, 78.3765], [17.3990, 78.3695]], captures: [] }
     ];
   }
 
   // ---------- helpers ----------
-  const canAdd = () => demo || me.role === "admin";
+  const isAdmin = () => demo || me.role === "admin";
   const canShoot = () => demo || me.role === "admin" || me.role === "pilot";
   const season = d => { const m = +String(d).slice(5, 7); return m >= 3 && m <= 5 ? "Summer" : m >= 6 && m <= 9 ? "Monsoon" : m >= 10 && m <= 11 ? "Post-monsoon" : "Winter"; };
   const approved = p => p.captures.filter(c => c.status === "approved");
   const dates = p => [...new Set(p.captures.map(c => c.date))].sort();
   const capsFor = (p, v) => v === "all" ? approved(p) : p.captures.filter(c => c.date === v);
   const sixAgo = new Date(); sixAgo.setMonth(sixAgo.getMonth() - 6);
-  const ageColour = caps => caps.some(c => new Date(c.date) >= sixAgo) ? "#16a36a" : "#d98a00";
+  const ageOf = caps => !caps.length ? "none" : caps.some(c => new Date(c.date) >= sixAgo) ? "recent" : "old";
+  const COLOUR = { recent: "#117a4d", old: "#b26a00", none: "#a3123f" };
   const km = m => (m / 1000).toFixed(2), acres = m2 => (m2 / 4046.86).toFixed(1);
+  const metres = m => m >= 1000 ? km(m) + " km" : Math.round(m) + " m";
+  const today = () => new Date().toLocaleDateString("en-CA");
+  const centre = p => { const b = L.latLngBounds(p.geometry); return p.kind === "road" ? L.latLng(p.geometry[Math.floor((p.geometry.length - 1) / 2)]) : b.getCenter(); };
   function measure(p, caps) {
-    if (p.kind === "road") { const r = G.roadCoverage(p.geometry, caps); return { ...r, text: `${km(r.done)} of ${km(r.total)} km` }; }
-    const r = G.siteCoverage(p.geometry, caps); return { ...r, text: `${acres(r.done)} of ${acres(r.total)} acres` };
+    const key = p.id + "|" + caps.map(c => c.id).join(",");
+    let r = cache.get(key);
+    if (!r) {
+      if (p.kind === "road") { r = G.roadCoverage(p.geometry, caps, sixAgo); r.text = `${km(r.done)} of ${km(r.total)} km`; }
+      else { r = G.siteCoverage(p.geometry, caps, sixAgo); r.text = `${acres(r.done)} of ${acres(r.total)} acres`; }
+      r.pct = r.total ? Math.round(100 * r.done / r.total) : 0;
+      cache.set(key, r);
+    }
+    return r;
+  }
+  const gapsOf = r => r.pieces.filter(s => !s.covered).map(s => ({ pts: s.pts, m: G.length(s.pts) })).filter(g => g.m >= 10);
+  function shown() {
+    const q = $("q").value.trim().toLowerCase(), city = $("fcity").value, type = $("ftype").value, age = $("fage").value;
+    return places.filter(p => (!q || (p.name + " " + p.city).toLowerCase().includes(q)) && (!city || p.city === city) && (!type || p.kind === type) && (!age || ageOf(approved(p)) === age));
   }
 
   // ---------- maps ----------
+  let satellite = false;
+  try { satellite = localStorage.getItem("zoneiq-sat") === "1"; } catch (_) {}
+  function setBase(m) {
+    Object.values(m.tiles).forEach(t => m.removeLayer(t));
+    m.tiles[satellite ? "sat" : "street"].addTo(m);
+    $("base").textContent = satellite ? "Street map" : "Satellite";
+  }
   function makeMap(id) {
     const map = L.map(id, { zoomSnap: .25 }).setView([17.3945, 78.335], 14);
     const t = c => L.tileLayer(c.url, { attribution: c.attr, maxZoom: c.maxZoom });
-    map.tiles = { street: t(ZQ_MAPS.osm), sat: t(ZQ_MAPS.sat) }; map.tiles.street.addTo(map);
+    map.tiles = { street: t(ZQ_MAPS.osm), sat: t(ZQ_MAPS.sat) }; setBase(map);
     map.layer = L.layerGroup().addTo(map);
+    L.control.scale({ imperial: false }).addTo(map);
     return map;
   }
   const map = makeMap("map"); let map2 = null, syncing = false;
   function sync(a, b) { a.on("move", () => { if (syncing || !cmp) return; syncing = true; b.setView(a.getCenter(), a.getZoom(), { animate: false }); syncing = false; }); }
-  $("base").onclick = e => {
-    const sat = e.target.textContent === "Satellite";
-    [map, map2].forEach(m => { if (!m) return; m.removeLayer(m.tiles[sat ? "street" : "sat"]); m.tiles[sat ? "sat" : "street"].addTo(m); });
-    e.target.textContent = sat ? "Street map" : "Satellite";
+  $("base").onclick = () => {
+    satellite = !satellite;
+    try { localStorage.setItem("zoneiq-sat", satellite ? "1" : "0"); } catch (_) {}
+    [map, map2].forEach(m => m && setBase(m));
   };
 
-  function drawPlace(m, p, v, detail) {
-    const caps = capsFor(p, v), line = (pts, o) => L.polyline(pts, o).addTo(m.layer), colour = caps.length ? ageColour(caps) : "#2563eb";
-    const pick = layer => layer.bindTooltip(esc(p.name), { sticky: true }).on("click", () => { if (!drawing) select(p); });
-    if (p.kind === "site") pick(L.polygon(p.geometry, { color: "#2563eb", weight: 2, dashArray: "8 8", fillOpacity: .04 }).addTo(m.layer));
-    caps.forEach(c => {
-      const pending = c.status !== "approved";
-      if (c.footprint && c.footprint.length > 2) pick(L.polygon(c.footprint, { stroke: false, fillRule: "nonzero", fillColor: pending ? "#64748b" : colour, fillOpacity: p.kind === "road" ? .18 : .4 }).addTo(m.layer));
-    });
-    if (p.kind === "road") G.roadCoverage(p.geometry, caps).pieces.forEach(s => pick(line(s.pts, s.covered ? { color: colour, weight: 7 } : { color: "#2563eb", weight: 4, dashArray: "6 9" })));
-    if (detail) caps.forEach(c => { if (c.path && c.path.length > 1) line(c.path, { color: "#7c3aed", weight: 2 }); });
+  function arrows(m, path) {
+    const total = G.length(path); if (!total) return;
+    const icon = (cls, html, size) => L.divIcon({ className: cls, html, iconSize: [size, size] });
+    let next = total / 8, run = 0, n = 0;
+    for (let i = 1; i < path.length && n < 7; i++) {
+      const a = path[i - 1], b = path[i], d = G.dist(a, b);
+      while (run + d >= next && n < 7 && d) {
+        const f = (next - run) / d, p = m.project(b, 18).subtract(m.project(a, 18));
+        L.marker([a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f], { interactive: false, icon: icon("dir", `<span style="transform:rotate(${Math.atan2(p.y, p.x)}rad)">➤</span>`, 14) }).addTo(m.layer);
+        next += total / 7; n++;
+      }
+      run += d;
+    }
+    [["S", path[0]], ["E", path[path.length - 1]]].forEach(([t, at]) => L.marker(at, { interactive: false, icon: icon("end", `<span>${t}</span>`, 20) }).addTo(m.layer));
   }
+
+  function drawPlace(m, p, v, detail) {
+    const caps = capsFor(p, v), age = ageOf(caps), colour = COLOUR[age], r = measure(p, caps);
+    const pick = layer => layer.bindTooltip(`${esc(p.name)}<br>${esc(r.text)} (${r.pct}%)`, { sticky: true }).on("click", () => { if (!drawing && !cmp) select(p, false); }).addTo(m.layer);
+    const line = (pts, o) => pick(L.polyline(pts, { lineCap: "butt", ...o }));
+    // what the camera saw, faint, so it can't be mistaken for the covered part
+    caps.forEach(c => {
+      if (!(c.footprint && c.footprint.length > 2)) return;
+      const pending = c.status !== "approved";
+      pick(L.polygon(c.footprint, { stroke: pending, color: "#475569", weight: 1, dashArray: "2 5", fillRule: "nonzero", fillColor: pending ? "#64748b" : colour, fillOpacity: .14 }));
+    });
+    if (p.kind === "site") {
+      pick(L.polygon(p.geometry, { stroke: false, fillColor: age === "old" ? "url(#p-old)" : colour, fillOpacity: age === "none" ? 0 : age === "old" ? 1 : .55 }));
+      if (age === "recent" && r.stale.length) pick(L.polygon(r.stale.map(g => [g]), { stroke: false, fillColor: "url(#p-old)", fillOpacity: 1 }));
+      if (r.gaps.length) pick(L.polygon(r.gaps.map(g => [g]), { stroke: false, fillColor: "url(#p-gap)", fillOpacity: 1 }));
+      pick(L.polygon(p.geometry, { fill: false, color: sel === p ? "#000" : "#0b2545", weight: sel === p ? 4 : 2 }));
+    } else {
+      r.pieces.forEach(s => {
+        if (s.covered) {
+          line(s.pts, { color: sel === p ? "#000" : "#0b2545", weight: sel === p ? 14 : 11 });
+          line(s.pts, { color: s.old ? COLOUR.old : COLOUR.recent, weight: 8 });
+          if (s.old) line(s.pts, { color: "#fff", weight: 8, dashArray: "3 11" });
+        } else {
+          line(s.pts, { color: "#fff", weight: 9 });
+          line(s.pts, { color: "#a3123f", weight: 5, dashArray: "7 7" });
+        }
+      });
+    }
+    if (detail) caps.forEach(c => { if (c.path && c.path.length > 1) { L.polyline(c.path, { color: "#5b21b6", weight: 2, interactive: false }).addTo(m.layer); arrows(m, c.path); } });
+  }
+
+  function drawPins(m, list) {
+    const groups = [];
+    list.forEach(p => {
+      const at = m.project(centre(p), m.getZoom());
+      const g = groups.find(g => g.at.distanceTo(at) < 75);
+      if (g) g.items.push(p); else groups.push({ at, items: [p] });
+    });
+    groups.forEach(g => {
+      const one = g.items.length === 1 && g.items[0];
+      let cls, mark, label;
+      if (one) {
+        const caps = approved(one), r = measure(one, caps);
+        cls = ageOf(caps); mark = one.kind === "road" ? "R" : "A";
+        label = one.kind === "road" ? `${km(r.done)}/${km(r.total)} km` : `${acres(r.done)} ac · ${r.pct}%`;
+      } else {
+        const roads = g.items.filter(p => p.kind === "road").reduce((s, p) => s + measure(p, approved(p)).done, 0);
+        const sites = g.items.filter(p => p.kind === "site").reduce((s, p) => s + measure(p, approved(p)).done, 0);
+        cls = "many"; mark = g.items.length; label = [roads && km(roads) + " km", sites && acres(sites) + " ac"].filter(Boolean).join(" · ") || "not shot";
+      }
+      const at = one ? centre(one) : L.latLngBounds(g.items.map(centre)).getCenter();
+      L.marker(at, { title: one ? one.name : `${g.items.length} places`, icon: L.divIcon({ className: "pin " + cls, html: `<i>${mark}</i><b>${label}</b>`, iconSize: [110, 44] }) })
+        .on("click", () => { if (one) select(one, true); else m.fitBounds(L.latLngBounds(g.items.flatMap(p => p.geometry)), { padding: [60, 60], maxZoom: 16 }); })
+        .addTo(m.layer);
+    });
+  }
+
   function redraw() {
     map.layer.clearLayers(); if (map2) map2.layer.clearLayers();
     if (cmp && sel) { drawPlace(map, sel, cmp[0], true); drawPlace(map2, sel, cmp[1], true); }
-    else places.forEach(p => drawPlace(map, p, sel === p ? view : "all", sel === p));
-    if (upload && upload.path) { L.polyline(upload.path, { color: "#e11d48", weight: 3 }).addTo(map.layer); if (upload.footprint) L.polygon(upload.footprint, { stroke: false, fillRule: "nonzero", fillColor: "#e11d48", fillOpacity: .25 }).addTo(map.layer); }
-    if (drawing) drawing.shape = (drawing.line ? L.polyline : L.polygon)(drawing.pts, { color: "#e11d48" }).addTo(map.layer);
+    else {
+      const list = shown();
+      if (sel && !list.includes(sel)) list.push(sel);
+      const near = map.getZoom() >= SHAPES_FROM;
+      list.forEach(p => { if (near || p === sel) drawPlace(map, p, sel === p ? view : "all", sel === p); });
+      if (!near && !drawing && !upload) drawPins(map, list.filter(p => p !== sel));
+    }
+    if (gapMark) L.polyline(gapMark, { color: "#facc15", weight: 18, opacity: .55, interactive: false }).addTo(map.layer);
+    if (upload && upload.path) {
+      if (upload.footprint) L.polygon(upload.footprint, { stroke: false, fillRule: "nonzero", fillColor: "#e11d48", fillOpacity: .25, interactive: false }).addTo(map.layer);
+      L.polyline(upload.path, { color: "#e11d48", weight: 3, interactive: false }).addTo(map.layer); arrows(map, upload.path);
+    }
+    if (drawing) {
+      (drawing.line ? L.polyline : L.polygon)(drawing.pts, { color: "#e11d48", interactive: false }).addTo(map.layer);
+      drawing.pts.forEach(p => L.circleMarker(p, { radius: 4, color: "#e11d48", fillColor: "#fff", fillOpacity: 1, interactive: false }).addTo(map.layer));
+    }
   }
+  map.on("zoomend", () => { if (!cmp) redraw(); });
   const fit = pts => { if (pts.length) map.fitBounds(L.latLngBounds(pts), { padding: [50, 50], maxZoom: 17, animate: false }); };
 
   // ---------- panel ----------
-  function renderList() {
-    $("list").innerHTML = places.length ? places.map((p, i) => {
-      const caps = approved(p), r = measure(p, caps);
-      return `<li><button data-i="${i}" aria-pressed="${sel === p}"><span>${p.kind === "road" ? "Road" : "Site"} · ${esc(p.name)}<br><small>${esc(p.city)} · ${caps.length ? "last shot " + esc(caps.map(c => c.date).sort().pop()) : "not shot yet"}</small></span><small>${r.text}</small></button></li>`;
-    }).join("") : `<li class="muted">No roads or sites yet.</li>`;
+  function renderFilters() {
+    const now = $("fcity").value, cities = [...new Set(places.map(p => p.city))].sort();
+    $("fcity").innerHTML = `<option value="">All cities</option>` + cities.map(c => `<option${c === now ? " selected" : ""}>${esc(c)}</option>`).join("");
   }
-  const capLine = c => `<p><small>${esc(c.date)} · ${season(c.date)} · ${esc(c.pilot_name || "Pilot")}${c.status === "approved" ? "" : " · waiting for approval"}${c.note ? " · " + esc(c.note) : ""}</small>${c.status !== "approved" && canAdd() ? ` <button data-approve="${esc(c.id)}">Approve</button>` : ""}</p>`;
+  function renderList() {
+    const list = shown();
+    const sum = k => list.filter(p => p.kind === k).reduce((s, p) => { const r = measure(p, approved(p)); return [s[0] + r.done, s[1] + r.total]; }, [0, 0]);
+    const road = sum("road"), site = sum("site");
+    $("totals").innerHTML = `<b>${list.length}</b> place${list.length === 1 ? "" : "s"} · roads <b>${km(road[0])}</b> of ${km(road[1])} km · sites <b>${acres(site[0])}</b> of ${acres(site[1])} acres covered`;
+    const word = { recent: "● recent", old: "▨ older", none: "◌ not shot" };
+    $("list").innerHTML = list.length ? list.map(p => {
+      const caps = approved(p), r = measure(p, caps);
+      return `<li><button data-i="${places.indexOf(p)}" aria-pressed="${sel === p}"><span>${p.kind === "road" ? "Road" : "Site"} · ${esc(p.name)}<br><small>${esc(p.city)} · ${word[ageOf(caps)]}${caps.length ? " · " + esc(caps.map(c => c.date).sort().pop()) : ""}</small></span><small>${r.text}<br>${r.pct}%</small></button></li>`;
+    }).join("") : `<li class="muted">${places.length ? "Nothing matches these filters." : "No roads or sites yet."}</li>`;
+  }
+  const mine = c => me.role === "pilot" && c.pilot_name !== undefined && c.status === "pending";
+  const capLine = c => `<div class="shoot"><small>${esc(c.date)} · ${season(c.date)} · ${esc(c.pilot_name || "Pilot")}${c.status === "approved" ? "" : " · <b>waiting for approval</b>"}${c.note ? " · " + esc(c.note) : ""}</small><span>${c.status !== "approved" && isAdmin() ? `<button data-approve="${esc(c.id)}">Approve</button> ` : ""}${isAdmin() || mine(c) ? `<button class="no" data-drop="${esc(c.id)}" aria-label="Delete shoot of ${esc(c.date)}">Delete</button>` : ""}</span></div>`;
   function renderInfo() {
-    const p = sel; if (!p) { $("info").textContent = "Pick a road or site."; return; }
-    const ds = dates(p), caps = capsFor(p, view), r = measure(p, view === "all" ? approved(p) : caps);
+    const p = sel; if (!p) { $("info").textContent = "Pick a road or site on the map or in the list."; return; }
+    const ds = dates(p), caps = capsFor(p, view), r = measure(p, caps), all = measure(p, approved(p));
     let body;
     if (cmp) {
       const opt = v => ds.map(d => `<option value="${esc(d)}"${d === v ? " selected" : ""}>${esc(d)} · ${season(d)}</option>`).join("");
       const a = measure(p, capsFor(p, cmp[0])), b = measure(p, capsFor(p, cmp[1])), diff = b.done - a.done;
-      body = `<div class="row"><select id="d0" aria-label="Left date">${opt(cmp[0])}</select><select id="d1" aria-label="Right date">${opt(cmp[1])}</select></div>
-        <p>Left: <b>${a.text}</b><br>Right: <b>${b.text}</b></p><p>${diff >= 0 ? "+" : "−"}${p.kind === "road" ? km(Math.abs(diff)) + " km" : acres(Math.abs(diff)) + " acres"} on the right</p>
+      body = `<div class="row"><select id="d0" aria-label="First date">${opt(cmp[0])}</select><select id="d1" aria-label="Second date">${opt(cmp[1])}</select></div>
+        <p>First: <b>${a.text}</b> (${a.pct}%)<br>Second: <b>${b.text}</b> (${b.pct}%)</p><p>${diff >= 0 ? "+" : "−"}${p.kind === "road" ? km(Math.abs(diff)) + " km" : acres(Math.abs(diff)) + " acres"} on the second date</p>
         <p><small>Compare like with like: same route, height, camera angle and time of day.</small></p><button id="cmp">Close compare</button>`;
     } else {
-      body = `<div class="row">${["all", ...ds].map(d => `<button data-d="${esc(d)}" aria-pressed="${view === d}">${d === "all" ? "All approved" : esc(d) + " · " + season(d)}</button>`).join("")}</div>
-        <p><b>${r.text}</b> covered (approximate)</p>${(view === "all" ? p.captures : caps).map(capLine).join("") || "<p>Not shot yet.</p>"}
-        ${ds.length > 1 ? `<button id="cmp">Compare two dates</button>` : ""}
-        ${approved(p).length ? `<div class="glimpse">Glimpse preview goes here</div>${demo || me.role === "builder" ? `<button class="pri" id="req">Request this tour</button>` : ""}` : ""}
-        ${canShoot() ? `<div class="row"><button id="srt">Upload flight file (.SRT)</button><button id="patch">Draw covered patch</button></div>` : ""}`;
+      let gaps = "";
+      if (p.kind === "road") {
+        const g = gapsOf(r);
+        gaps = g.length ? `<h3>Gaps (tap to see)</h3><div class="row">${g.map((x, i) => `<button data-gap="${i}">Gap ${i + 1} · ${metres(x.m)}</button>`).join("")}</div>` : `<p>No gaps along this road.</p>`;
+      } else if (r.total - r.done > 40) gaps = `<p>Not covered: <b>${acres(r.total - r.done)} acres</b> (crossed on the map).</p>`;
+      const builder = demo || me.role === "builder", hasShoot = approved(p).length > 0;
+      body = `<p><small>${p.kind === "road" ? "Road" : "Site"} · ${esc(p.city)}</small></p>
+        <p><b>${r.text}</b> covered, ${r.pct}% (approximate)${r.older > (p.kind === "road" ? 40 : 200) ? `<br><small>${p.kind === "road" ? km(r.older) + " km" : acres(r.older) + " acres"} of this was last shot over 6 months ago.</small>` : ""}</p>
+        ${ds.length ? `<div class="row">${["all", ...ds].map(d => `<button data-d="${esc(d)}" aria-pressed="${view === d}">${d === "all" ? "All approved" : esc(d) + " · " + season(d)}</button>`).join("")}</div>` : ""}
+        ${gaps}
+        <h3>Shoots</h3>${(view === "all" ? p.captures : caps).slice().sort((a, b) => b.date.localeCompare(a.date)).map(capLine).join("") || "<p>Not shot yet.</p>"}
+        ${ds.length > 1 ? `<div class="row"><button id="cmp">Compare two dates</button></div>` : ""}
+        ${builder ? `${hasShoot ? `<div class="glimpse">Glimpse preview goes here</div>` : ""}<div class="row">${hasShoot ? `<button class="pri" id="req">Request this tour</button>` : ""}${all.pct < 100 ? `<button id="reshoot">${hasShoot ? "Request a shoot of the gaps" : "Request a shoot"}</button>` : ""}</div>` : ""}
+        ${canShoot() ? `<div class="row"><button id="srt">Upload flight file</button><button id="patch">Draw covered patch</button></div>` : ""}
+        <div class="row"><button id="share">Copy link</button>${isAdmin() ? `<button id="rename">Rename</button><button class="no" id="remove">Delete place</button>` : ""}</div>`;
     }
     $("info").innerHTML = `<h2>${esc(p.name)}</h2>${body}`;
   }
-  function render() { renderList(); renderInfo(); redraw(); }
+  function render() { renderFilters(); renderList(); renderInfo(); redraw(); }
 
-  function select(p) {
-    endTools(); sel = p; view = "all"; setCompare(null); render();
-    fit(p.geometry);
+  function setHash() { history.replaceState(null, "", sel ? "#place=" + sel.id : location.pathname + location.search); }
+  function select(p, zoom = true) {
+    endTools(); sel = p; view = "all"; setCompare(null); setHash(); render();
+    if (zoom) fit(p.geometry);
+    if (matchMedia("(max-width:760px)").matches) scrollTo(0, 0);
+  }
+  function showAll() {
+    endTools(); sel = null; view = "all"; setCompare(null); setHash();
+    $("q").value = ""; $("fcity").value = ""; $("ftype").value = ""; $("fage").value = "";
+    render(); fit(places.flatMap(p => p.geometry));
   }
   function setCompare(c) {
-    cmp = c;
+    cmp = c; gapMark = null;
     $("pane2").hidden = !c; $("labelA").hidden = !c;
     if (c) {
-      if (!map2) { map2 = makeMap("map2"); sync(map, map2); sync(map2, map); if ($("base").textContent !== "Satellite") { map2.removeLayer(map2.tiles.street); map2.tiles.sat.addTo(map2); } }
+      if (!map2) { map2 = makeMap("map2"); sync(map, map2); sync(map2, map); }
       $("labelA").textContent = `${c[0]} · ${season(c[0])}`; $("labelB").textContent = `${c[1]} · ${season(c[1])}`;
     }
     map.invalidateSize();
@@ -122,28 +251,37 @@
   }
 
   function note(msg) { $("tool").hidden = false; $("tool").textContent = msg; }
-  function endTools() { drawing = null; upload = null; $("tool").hidden = true; $("tool").innerHTML = ""; }
+  function endTools() { drawing = null; upload = null; gapMark = null; $("tool").hidden = true; $("tool").innerHTML = ""; }
+  function fail(msg) { const el = $("err"); if (el) el.textContent = msg; else note(msg); }
   async function reload(keep) {
-    places = await api("places");
+    places = await api("places"); cache = new Map();
     sel = places.find(p => p.id === keep) || null;
   }
+  let saving = false;
   async function save(fn, done) {
-    try { await fn(); endTools(); render(); note(done + (demo ? " (sample mode: kept until you reload the page)" : "")); }
-    catch (e) { const el = $("err"); if (el) el.textContent = e.message; else note(e.message); }
+    if (saving) return; saving = true;
+    try { await fn(); endTools(); setHash(); render(); note(done + (demo ? " (sample mode: kept until you reload the page)" : "")); }
+    catch (e) { fail(e.message); }
+    finally { saving = false; }
   }
   async function addCapture(place, cap) {
-    if (demo) place.captures.push({ id: Date.now(), status: "pending", pilot_name: "You (sample)", ...cap });
+    if (demo) { place.captures.push({ id: Date.now(), status: "pending", pilot_name: "You (sample)", ...cap }); cache = new Map(); }
     else { await api(`places/${encodeURIComponent(place.id)}/captures`, cap); await reload(place.id); }
     view = cap.date;
   }
-  const today = () => new Date().toLocaleDateString("en-CA");
+  async function readShape(file) {
+    if (file.size > 5e6) throw new Error("That file is too large (5 MB at most).");
+    const s = G.parseShape(await file.text());
+    if (!s) throw new Error("No line or area found. Use a KML or GeoJSON file.");
+    return s;
+  }
 
-  // ---------- SRT upload ----------
+  // ---------- flight file upload ----------
   function openUpload() {
     endTools(); const t = $("tool"); t.hidden = false;
     t.innerHTML = `<h2>Upload flight file for ${esc(sel.name)}</h2>
-      <label>DJI .SRT file<input type="file" id="file" accept=".srt,.SRT"></label>
-      <div id="fields" hidden><label>Date flown<input type="date" id="udate"></label>
+      <label>DJI .SRT, or a KML / GeoJSON line<input type="file" id="file" accept=".srt,.SRT,.kml,.geojson,.json"></label>
+      <div id="fields" hidden><label>Date flown<input type="date" id="udate" max="${today()}"></label>
       <label>Height above ground (m)<input type="number" id="h" min="1" max="500"></label>
       <label>Camera width of view (degrees)<input type="number" id="fov" min="10" max="160" value="82"></label>
       <label>Camera tilt from straight down (degrees)<input type="number" id="tilt" min="0" max="80" value="0"></label>
@@ -155,87 +293,165 @@
   function preview() {
     if (!upload) return;
     upload.footprint = G.footprint(upload.path, +$("h").value, +$("fov").value, +$("tilt").value);
-    $("sum").textContent = `Path ${km(G.length(upload.path))} km, ${upload.count} GPS points. ` + (upload.footprint ? "Approximate footprint shown." : "Enter the height to see the footprint.");
+    $("sum").textContent = `Path ${km(G.length(upload.path))} km, ${upload.count} points. ` + (upload.footprint ? "Approximate footprint shown." : "Enter the height to see the footprint.");
     $("usave").disabled = false; redraw();
   }
-  $("tool").addEventListener("change", async e => {
-    if (e.target.id !== "file") return preview();
-    const f = e.target.files[0]; if (!f) return;
+  async function pickFlight(f) {
     upload = null; $("usave").disabled = true; $("fields").hidden = true; $("sum").textContent = ""; $("err").textContent = "";
-    if (f.size > 30e6) { $("err").textContent = "That file is too large."; return redraw(); }
-    const s = G.parseSRT(await f.text());
-    if (!s.points.length) { $("err").textContent = "No GPS positions found in this file."; return redraw(); }
-    upload = { path: G.thin(s.points), count: s.points.length };
+    let s;
+    if (/\.srt$/i.test(f.name)) {
+      if (f.size > 30e6) throw new Error("That file is too large.");
+      s = G.parseSRT(await f.text());
+      if (!s.points.length) throw new Error("No GPS positions found in this file.");
+      upload = { path: G.thin(s.points), count: s.points.length };
+    } else {
+      const g = await readShape(f);
+      if (g.type !== "line") throw new Error("This file holds an area. Use \"Draw covered patch\" to import it.");
+      s = { date: null, height: null, tilt: null }; upload = { path: G.simplify(g.pts, 500), count: g.pts.length };
+    }
     $("fields").hidden = false; $("udate").value = s.date || today();
     $("h").value = s.height ? Math.round(s.height) : ""; $("tilt").value = s.tilt === null ? 0 : Math.round(Math.max(0, Math.min(80, s.tilt)));
     preview(); fit(upload.path.concat(sel.geometry));
-  });
-  $("tool").addEventListener("click", e => {
-    if (e.target.id === "cancel") { endTools(); redraw(); }
-    if (e.target.id === "usave" && upload) {
-      const date = $("udate").value; if (!date) { $("err").textContent = "Enter the date flown."; return; }
-      const cap = { date, path: upload.path, footprint: upload.footprint, note: $("unote").value.trim() }, place = sel;
-      e.target.disabled = true;
-      save(() => addCapture(place, cap), "Saved, waiting for approval").then(() => { const b = $("usave"); if (b) b.disabled = false; });
-    }
-    if (e.target.id === "finish") finishDraw();
-  });
+  }
 
-  // ---------- drawing ----------
+  // ---------- drawing and import ----------
+  function live() {
+    const d = drawing; if (!d || !$("live")) return;
+    const n = d.pts.length;
+    $("live").textContent = d.line ? `${n} point${n === 1 ? "" : "s"} · ${metres(G.length(d.pts))}` : `${n} point${n === 1 ? "" : "s"} · ${acres(G.area(d.pts))} acres`;
+    $("undo").disabled = !n;
+  }
   function startDraw(kind) {
     endTools(); const t = $("tool"); t.hidden = false;
-    if (kind === "patch") t.innerHTML = `<h2>Draw the patch you shot</h2><label>Date flown<input type="date" id="ddate" value="${today()}"></label><p>Click each corner on the map.</p>`;
+    if (kind === "patch") t.innerHTML = `<h2>Draw the patch you shot</h2><label>Date flown<input type="date" id="ddate" value="${today()}" max="${today()}"></label><p>Click each corner on the map, or import an area.</p>`;
     else t.innerHTML = `<h2>Add road or site</h2><label>Name<input id="pname" maxlength="100"></label><label>Type<select id="pkind"><option value="site">Site (area)</option><option value="road">Road (line)</option></select></label>
-      <label>City<input id="pcity" maxlength="60" value="Hyderabad"></label><p>Click along the road, or each corner of the site.</p>`;
-    t.insertAdjacentHTML("beforeend", `<p id="err" role="alert"></p><div class="row"><button class="pri" id="finish">Finish</button><button id="cancel">Cancel</button></div>`);
-    setCompare(null); drawing = { kind, pts: [], line: false, place: sel }; redraw();
-    const k = $("pkind"); if (k) k.onchange = () => { drawing.line = k.value === "road"; redraw(); };
+      <label>City<input id="pcity" maxlength="60" value="Hyderabad"></label><p>Click along the road or each corner of the site, or import a file.</p>`;
+    t.insertAdjacentHTML("beforeend", `<label>Import KML or GeoJSON<input type="file" id="shape" accept=".kml,.geojson,.json"></label><p><b id="live"></b></p><p id="err" role="alert"></p><div class="row"><button class="pri" id="finish">Finish</button><button id="undo">Undo point</button><button id="cancel">Cancel</button></div>`);
+    setCompare(null); drawing = { kind, pts: [], line: false, place: sel }; redraw(); live();
   }
-  map.on("click", e => { if (!drawing) return; drawing.pts.push([+e.latlng.lat.toFixed(6), +e.latlng.lng.toFixed(6)]); redraw(); });
+  map.on("click", e => { if (!drawing) return; drawing.pts.push([+e.latlng.lat.toFixed(6), +e.latlng.lng.toFixed(6)]); redraw(); live(); });
+  async function pickShape(f) {
+    const d = drawing, s = await readShape(f);
+    if (drawing !== d) return;
+    if (d.kind === "patch" && s.type !== "polygon") throw new Error("This file holds a line. Use \"Upload flight file\" for a path.");
+    if (d.kind === "place") {
+      d.line = s.type === "line"; $("pkind").value = d.line ? "road" : "site";
+      if (!$("pname").value && s.name) $("pname").value = s.name;
+    }
+    d.pts = G.simplify(s.pts, d.kind === "place" ? 500 : 2000);
+    $("err").textContent = d.pts.length < s.pts.length ? `Simplified from ${s.pts.length} to ${d.pts.length} points.` : "";
+    redraw(); live(); fit(d.pts);
+  }
   function finishDraw() {
     const d = drawing; if (!d) return;
-    const min = d.line ? 2 : 3;
-    if (d.pts.length < min) { $("err").textContent = `Click at least ${min} points.`; return; }
+    const min = d.line ? 2 : 3, max = d.kind === "place" ? 500 : 2000;
+    if (d.pts.length < min) return fail(`Click at least ${min} points.`);
+    if (d.pts.length > max) return fail(`Too many points (${max} at most).`);
     if (d.kind === "patch") {
-      const date = $("ddate").value; if (!date) { $("err").textContent = "Enter the date flown."; return; }
+      const date = $("ddate").value; if (!date) return fail("Enter the date flown.");
       return save(() => addCapture(d.place, { date, path: [], footprint: d.pts, note: "Drawn by hand" }), "Patch saved, waiting for approval");
     }
     const body = { name: $("pname").value.trim(), kind: $("pkind").value, city: $("pcity").value.trim(), geometry: d.pts };
-    if (!body.name || !body.city) { $("err").textContent = "Enter a name and city."; return; }
+    if (!body.name || !body.city) return fail("Enter a name and city.");
     save(async () => {
       if (demo) { sel = { id: Date.now(), captures: [], ...body }; places.push(sel); }
       else { const r = await api("places", body); await reload(r && r.id); }
       view = "all";
     }, "Added");
   }
+  function openRename() {
+    endTools(); const t = $("tool"); t.hidden = false;
+    t.innerHTML = `<h2>Rename</h2><label>Name<input id="rname" maxlength="100" value="${esc(sel.name)}"></label><label>City<input id="rcity" maxlength="60" value="${esc(sel.city)}"></label>
+      <p id="err" role="alert"></p><div class="row"><button class="pri" id="rsave">Save</button><button id="cancel">Cancel</button></div>`;
+  }
 
   // ---------- events ----------
   $("add").onclick = () => startDraw("place");
+  $("reset").onclick = showAll;
+  ["q", "fcity", "ftype", "fage"].forEach(id => $(id).addEventListener("input", () => {
+    renderList(); redraw();
+    if (id !== "q" && !sel) fit(shown().flatMap(p => p.geometry));
+  }));
   $("list").addEventListener("click", e => { const b = e.target.closest("[data-i]"); if (b) select(places[+b.dataset.i]); });
+  $("tool").addEventListener("change", async e => {
+    try {
+      const f = e.target.files && e.target.files[0];
+      if (e.target.id === "file") { if (f) await pickFlight(f); }
+      else if (e.target.id === "shape") { if (f) await pickShape(f); }
+      else if (e.target.id === "pkind" && drawing) { drawing.line = e.target.value === "road"; redraw(); live(); }
+      else preview();
+    } catch (x) { fail(x.message); redraw(); }
+  });
+  $("tool").addEventListener("click", e => {
+    const id = e.target.id;
+    if (id === "cancel") { endTools(); redraw(); }
+    else if (id === "undo" && drawing) { drawing.pts.pop(); redraw(); live(); }
+    else if (id === "finish") finishDraw();
+    else if (id === "usave" && upload) {
+      const date = $("udate").value; if (!date) return fail("Enter the date flown.");
+      const cap = { date, path: upload.path, footprint: upload.footprint, note: $("unote").value.trim() }, place = sel;
+      save(() => addCapture(place, cap), "Saved, waiting for approval");
+    } else if (id === "rsave") {
+      const name = $("rname").value.trim(), city = $("rcity").value.trim(), place = sel;
+      if (!name || !city) return fail("Enter a name and city.");
+      save(async () => {
+        if (demo) Object.assign(place, { name, city });
+        else { await api(`places/${encodeURIComponent(place.id)}/update`, { name, city }); await reload(place.id); }
+      }, "Renamed");
+    }
+  });
+  async function request(btn, body) {
+    btn.disabled = true;
+    try {
+      if (!demo) await api("requests", { city: sel.city, area: sel.name.slice(0, 80), ...body });
+      btn.textContent = demo ? "Requested (sample, nothing sent)" : "Request sent to SPIM";
+    } catch (x) { btn.disabled = false; note(x.message); }
+  }
   $("info").addEventListener("click", async e => {
     const b = e.target.closest("button"); if (!b || !sel) return;
-    if (b.dataset.d) { view = b.dataset.d; render(); }
-    else if (b.id === "cmp") { if (cmp) setCompare(null); else { endTools(); const d = dates(sel); setCompare([d[d.length - 2], d[d.length - 1]]); } render(); }
+    const p = sel;
+    if (b.dataset.d) { view = b.dataset.d; gapMark = null; render(); }
+    else if (b.dataset.gap) { const g = gapsOf(measure(p, capsFor(p, view)))[+b.dataset.gap]; if (g) { gapMark = g.pts; fit(g.pts); redraw(); if (matchMedia("(max-width:760px)").matches) scrollTo(0, 0); } }
+    else if (b.id === "cmp") { if (cmp) setCompare(null); else { endTools(); const d = dates(p); setCompare([d[d.length - 2], d[d.length - 1]]); } render(); }
     else if (b.id === "srt") openUpload();
     else if (b.id === "patch") startDraw("patch");
-    else if (b.dataset.approve) {
-      const id = b.dataset.approve, keep = sel.id; b.disabled = true;
-      try {
-        if (demo) sel.captures.find(c => String(c.id) === id).status = "approved";
-        else { await api(`captures/${encodeURIComponent(id)}/approve`, {}); await reload(keep); }
-        render();
-      } catch (x) { b.disabled = false; note(x.message); }
-    } else if (b.id === "req") {
+    else if (b.id === "rename") openRename();
+    else if (b.id === "share") {
+      const url = location.origin + location.pathname + "#place=" + p.id;
+      try { await navigator.clipboard.writeText(url); b.textContent = "Link copied"; } catch (_) { note(url); }
+    } else if (b.id === "remove") {
+      if (!confirm(`Delete "${p.name}" and all its shoots? This can't be undone.`)) return;
+      save(async () => {
+        if (demo) { places = places.filter(x => x !== p); sel = null; }
+        else { await api(`places/${encodeURIComponent(p.id)}/delete`, {}); await reload(null); }
+      }, "Deleted");
+    } else if (b.dataset.drop || b.dataset.approve) {
+      const id = b.dataset.drop || b.dataset.approve, drop = !!b.dataset.drop;
+      if (drop && !confirm("Delete this shoot? This can't be undone.")) return;
       b.disabled = true;
       try {
-        if (!demo) await api("requests", { city: sel.city, area: sel.name.slice(0, 80), deliverables: "Existing tour" });
-        b.textContent = demo ? "Requested (sample, nothing sent)" : "Request sent to SPIM";
+        if (demo) { if (drop) p.captures = p.captures.filter(c => String(c.id) !== id); else p.captures.find(c => String(c.id) === id).status = "approved"; cache = new Map(); }
+        else { await api(`captures/${encodeURIComponent(id)}/${drop ? "delete" : "approve"}`, {}); await reload(p.id); }
+        if (sel && view !== "all" && !dates(sel).includes(view)) view = "all";
+        render();
       } catch (x) { b.disabled = false; note(x.message); }
+    } else if (b.id === "req") request(b, { deliverables: "Existing tour" });
+    else if (b.id === "reshoot") {
+      const r = measure(p, approved(p));
+      const what = !approved(p).length ? "Whole " + p.kind + " not shot yet." : p.kind === "road" ? "Gaps: " + gapsOf(r).map(g => metres(g.m)).join(", ") : `About ${acres(r.total - r.done)} acres not covered.`;
+      request(b, { deliverables: "New shoot of gaps", notes: `${what} (coverage map place ${p.id})`.slice(0, 1000) });
     }
   });
   $("info").addEventListener("change", e => {
     if (e.target.id === "d0" || e.target.id === "d1") { setCompare([$("d0").value, $("d1").value]); render(); }
   });
+  function fromHash() {
+    const id = (location.hash.match(/^#place=(\d+)$/) || [])[1];
+    const p = id && places.find(x => String(x.id) === id);
+    if (p && p !== sel) select(p);
+    return !!p;
+  }
+  addEventListener("hashchange", fromHash);
 
   (async function () {
     try { me = await api("me"); if (!me.role) throw new Error("no role"); }
@@ -249,11 +465,12 @@
     }
     if (demo) { places = samples(); $("banner").hidden = false; $("banner").textContent = "Sample data: not real surveys. Nothing is saved. Log in to see real coverage."; }
     else {
-      const a = document.querySelector("aside > a"); a.href = { admin: "admin.html", builder: "builder.html", pilot: "pilot.html" }[me.role] || "login.html"; a.textContent = "Back to dashboard";
-      try { places = await api("places"); } catch (e) { $("banner").hidden = false; $("banner").textContent = "Could not load coverage: " + e.message; }
+      const a = $("back"); a.href = { admin: "admin.html", builder: "builder.html", pilot: "pilot.html" }[me.role] || "login.html"; a.textContent = "Back to dashboard";
+      try { places = await api("places"); }
+      catch (e) { $("banner").hidden = false; $("banner").textContent = "Could not load coverage: " + e.message + " Retrying…"; return void setTimeout(() => location.reload(), 10000); }
     }
-    $("add").hidden = !canAdd();
+    $("add").hidden = !isAdmin();
     render();
-    fit(places.flatMap(p => p.geometry));
+    if (!fromHash()) fit(places.flatMap(p => p.geometry));
   })();
 })();

@@ -7,30 +7,50 @@
 <style>
 *{box-sizing:border-box;margin:0}[hidden]{display:none!important}
 body{font:14px system-ui,sans-serif;display:flex;height:100vh;color:#0b2545;background:#eaf5f9}
-aside{width:370px;flex:none;padding:18px;overflow:auto;background:#fff}
-#maps{flex:1;display:flex;gap:4px;min-width:0}.pane{flex:1;position:relative;min-width:0}.pane>div{position:absolute;inset:0}
+aside{width:380px;flex:none;padding:16px;overflow:auto;background:#fff}
+#maps{flex:1;display:flex;gap:4px;min-width:0}.pane{flex:1;position:relative;min-width:0;min-height:0}.pane>div{position:absolute;inset:0}
 .pane>span{position:absolute;z-index:1000;top:8px;left:50%;transform:translateX(-50%);background:#0b2545;color:#fff;padding:4px 10px;border-radius:20px;white-space:nowrap;font-size:12px}
-h1{font-size:20px}h2{font-size:15px;margin-bottom:4px}small,.muted{color:#5b7189}a{color:#0e8f9a}
-.key{display:flex;gap:10px;flex-wrap:wrap;margin:10px 0;font-size:12px}.key i{display:inline-block;width:16px;margin-right:4px;border-top:4px solid;vertical-align:middle}
-button,select,input{font:inherit;color:inherit;padding:6px 10px;border:1px solid #c5d5e4;border-radius:8px;background:#fff;max-width:100%}
-button{cursor:pointer;border-radius:20px}button.pri,button[aria-pressed=true]{background:#2dd4e0;border-color:#2dd4e0}
-.row{display:flex;gap:6px;flex-wrap:wrap;margin:8px 0}label{display:block;margin:6px 0;font-size:12px}label input,label select{display:block;width:100%;font-size:14px}
+h1{font-size:20px}h2{font-size:15px;margin-bottom:4px}h3{font-size:12px;margin-top:8px;text-transform:uppercase;letter-spacing:.05em;color:#5b7189}small,.muted{color:#5b7189}a{color:#0e8f9a}
+.key{display:grid;grid-template-columns:1fr 1fr;gap:4px 10px;margin:8px 0;font-size:12px}.key span{display:flex;align-items:center;gap:6px}.key svg{flex:none}
+button,select,input{font:inherit;color:inherit;padding:7px 10px;border:1px solid #c5d5e4;border-radius:8px;background:#fff;max-width:100%}
+button{cursor:pointer;border-radius:20px}button:disabled{opacity:.55;cursor:default}button.pri,button[aria-pressed=true]{background:#2dd4e0;border-color:#2dd4e0}button.no{color:#a3123f;border-color:#e6b3c2}
+.row{display:flex;gap:6px;flex-wrap:wrap;margin:8px 0}.row>select,.row>input{flex:1;min-width:90px}#d0,#d1{min-width:190px}label{display:block;margin:6px 0;font-size:12px}label input,label select{display:block;width:100%;font-size:14px}
 .card{border:1px solid #dbe6ef;border-radius:10px;padding:12px;margin:10px 0}.card p{margin:6px 0}
-.glimpse{height:80px;border-radius:8px;background:linear-gradient(135deg,#13315c,#2dd4e0);color:#fff;display:flex;align-items:center;justify-content:center;margin:8px 0}
-ul{padding:0}li{list-style:none;border-bottom:1px solid #eef3f7}li button{width:100%;border:0;border-radius:0;display:flex;justify-content:space-between;gap:8px;text-align:left;padding:8px 2px}
+.glimpse{height:64px;border-radius:8px;background:linear-gradient(135deg,#13315c,#2dd4e0);color:#fff;display:flex;align-items:center;justify-content:center;margin:8px 0}
+.shoot{display:flex;gap:6px;align-items:center;justify-content:space-between;margin:4px 0}.shoot button{padding:3px 9px;font-size:12px}
+ul{padding:0}li{list-style:none;border-bottom:1px solid #eef3f7}li button{width:100%;border:0;border-radius:0;display:flex;justify-content:space-between;gap:8px;text-align:left;padding:9px 2px}
 li button[aria-pressed=true]{background:#e6f9fb}
 #banner{background:#fff4d6;border-radius:8px;padding:8px;margin-top:8px;font-size:12px}
-@media(max-width:760px){body{flex-direction:column}aside{width:auto;height:50vh}#maps{flex-direction:column}}
+#totals{background:#f1f7fb;border-radius:8px;padding:8px;font-size:13px}
+.pin{display:flex;flex-direction:column;align-items:center;width:110px!important;margin-left:-55px!important;margin-top:-13px!important;background:none;border:0}
+.pin i{width:26px;height:26px;border-radius:50%;border:3px solid #fff;box-shadow:0 1px 5px #0006;display:flex;align-items:center;justify-content:center;font-style:normal;font-size:13px;font-weight:700;color:#fff;background:#117a4d}
+.pin.old i{border-radius:4px;background:#b26a00}.pin.none i{background:#fff;color:#a3123f;border:3px dashed #a3123f}.pin.many i{background:#0b2545;width:32px;height:32px}
+.pin b{background:#fff;border-radius:10px;padding:1px 7px;font-size:11px;white-space:nowrap;box-shadow:0 1px 4px #0004;margin-top:2px}
+.dir,.end{background:none;border:0}.dir span{display:block;color:#5b21b6;font-size:13px;text-shadow:0 0 3px #fff,0 0 3px #fff;line-height:14px;text-align:center}
+.end span{display:flex;align-items:center;justify-content:center;width:20px;height:20px;border-radius:50%;background:#5b21b6;color:#fff;border:2px solid #fff;font-size:11px;font-weight:700}
+@media(max-width:760px){body{flex-direction:column;height:auto}aside{width:auto;overflow:visible}#maps{order:-1;flex:none;height:56vh;flex-direction:column}}
 </style>
 </head>
 <body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
+  <pattern id="p-old" width="9" height="9" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="9" height="9" fill="#d98a00" fill-opacity=".25"/><rect width="4" height="9" fill="#b26a00" fill-opacity=".75"/></pattern>
+  <pattern id="p-gap" width="10" height="10" patternUnits="userSpaceOnUse"><rect width="10" height="10" fill="#fff" fill-opacity=".8"/><path d="M0 0L10 10M10 0L0 10" stroke="#a3123f" stroke-width="1.2"/></pattern>
+</defs></svg>
 <aside>
-  <h1>Areas we have covered</h1><a href="login.html">Log in</a>
+  <h1>Areas we have covered</h1><a id="back" href="login.html">Log in</a>
   <div id="banner" hidden></div>
-  <div class="key"><span><i style="border-color:#16a36a"></i>Shot in last 6 months</span><span><i style="border-color:#d98a00"></i>Older</span><span><i style="border-color:#2563eb;border-top-style:dashed"></i>Not covered</span><span><i style="border-color:#7c3aed"></i>Flight path</span></div>
-  <div class="row"><button id="add" hidden>Add road or site</button><button id="base">Satellite</button></div>
+  <div class="row"><input type="search" id="q" placeholder="Search roads and sites" aria-label="Search"></div>
+  <div class="row"><select id="fcity" aria-label="City"></select><select id="ftype" aria-label="Type"><option value="">All types</option><option value="road">Roads</option><option value="site">Sites</option></select><select id="fage" aria-label="Freshness"><option value="">Any date</option><option value="recent">Shot in last 6 months</option><option value="old">Older</option><option value="none">Not shot</option></select></div>
+  <p id="totals" aria-live="polite"></p>
+  <div class="key">
+    <span><svg width="30" height="10"><line x1="0" y1="5" x2="30" y2="5" stroke="#117a4d" stroke-width="7"/></svg>Solid: last 6 months</span>
+    <span><svg width="30" height="10"><line x1="0" y1="5" x2="30" y2="5" stroke="#b26a00" stroke-width="7"/><line x1="2" y1="5" x2="30" y2="5" stroke="#fff" stroke-width="7" stroke-dasharray="3 8"/></svg>Striped: older</span>
+    <span><svg width="30" height="10"><line x1="0" y1="5" x2="30" y2="5" stroke="#a3123f" stroke-width="4" stroke-dasharray="4 5"/></svg>Dashed or crossed: gap</span>
+    <span><svg width="30" height="10"><line x1="0" y1="5" x2="22" y2="5" stroke="#5b21b6" stroke-width="2"/><path d="M20 1l8 4-8 4z" fill="#5b21b6"/></svg>Flight path (S to E)</span>
+  </div>
+  <div class="row"><button id="add" hidden>Add road or site</button><button id="reset">Show all</button><button id="base">Satellite</button></div>
   <div id="tool" class="card" hidden></div>
-  <div id="info" class="card" aria-live="polite">Pick a road or site.</div>
+  <div id="info" class="card" aria-live="polite">Pick a road or site on the map or in the list.</div>
   <ul id="list"></ul>
 </aside>
 <div id="maps">

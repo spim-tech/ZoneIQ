@@ -205,6 +205,24 @@ async function route({ request, env }) {
       .bind(+shot[1], me.role === "pilot" ? me.id : null, day, me.role === "admin" ? "approved" : "pending", flight, footprint, text(b.note, 500, "note", false)).first();
     return json({ id: r.id });
   }
+  const spot = request.method === "POST" && path.match(/^places\/(\d+)\/(update|delete)$/);
+  if (spot) {
+    only("admin");
+    const pid = +spot[1];
+    if (!await db.prepare("SELECT 1 FROM places WHERE id=?").bind(pid).first()) throw new Fail(404, "No such place");
+    if (spot[2] === "update") await db.prepare("UPDATE places SET name=?,city=? WHERE id=?").bind(text(b.name, 100, "name"), text(b.city, 60, "city"), pid).run();
+    else await db.batch([db.prepare("DELETE FROM captures WHERE place_id=?").bind(pid), db.prepare("DELETE FROM places WHERE id=?").bind(pid)]);
+    return json({ ok: true });
+  }
+  const drop = request.method === "POST" && path.match(/^captures\/(\d+)\/delete$/);
+  if (drop) {
+    // SPIM can delete any shoot; a pilot only their own while it is still waiting
+    if (me.role === "builder") throw new Fail(403, "Not allowed");
+    const q = me.role === "admin" ? db.prepare("DELETE FROM captures WHERE id=?").bind(+drop[1])
+      : db.prepare("DELETE FROM captures WHERE id=? AND pilot_id=? AND status='pending'").bind(+drop[1], me.id);
+    if (!(await q.run()).meta.changes) throw new Fail(409, "You can't delete this shoot, or it is already gone");
+    return json({ ok: true });
+  }
   const ok = request.method === "POST" && path.match(/^captures\/(\d+)\/approve$/);
   if (ok) {
     only("admin");

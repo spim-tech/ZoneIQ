@@ -15,8 +15,8 @@
   <a class="nav" href="#earn">Earnings</a>
   <a class="nav" href="coverage.html">Coverage map</a>
   <a class="nav" href="account.html">Change password</a>
-  <a class="nav" href="login.html">Switch role</a>
-  <div class="who"><b id="who-role">Drone Pilot (demo)</b>Pilot account</div>
+  <a class="nav" href="login.html">Log out</a>
+  <div class="who"><b id="who-role">…</b>Pilot account</div>
 </aside>
 <main class="d">
   <div class="d-head"><div><span class="eyebrow" style="color:#0E8F9A">Drone pilot</span><h1>Your coverage.</h1></div>
@@ -25,10 +25,10 @@
   <section class="d-sec" id="profile" style="padding:0"><div class="panel" style="padding:24px"><span class="eyebrow" style="color:#0E8F9A">Flying papers</span><div id="papers" style="font-size:13px;margin-top:8px">Checking…</div></div></section>
 
   <section class="d-sec" id="mycov" style="padding:0"><h2>My coverage</h2><p>Shoots you have added on the coverage map.</p>
-    <div class="panel"><table class="t"><thead><tr><th>Road or site</th><th>City</th><th>Shot on</th><th>Status</th></tr></thead><tbody id="cv"></tbody></table></div></section>
+    <div class="panel"><table class="t"><thead><tr><th>Road or site</th><th>City</th><th>Shot on</th><th>Status</th></tr></thead><tbody id="cv"><tr><td colspan="4" class="muted">Loading…</td></tr></tbody></table></div></section>
 
   <section class="d-sec" id="incoming" style="padding:0"><h2>My jobs</h2><p>Jobs SPIM has sent you. Accept, shoot, then mark as shot.</p>
-    <div class="panel"><table class="t"><thead><tr><th>ID</th><th>Area</th><th>Deliver</th><th>Deadline</th><th>You get</th><th>Status</th><th></th></tr></thead><tbody id="in"></tbody></table></div></section>
+    <div class="panel"><table class="t"><thead><tr><th>ID</th><th>Area</th><th>Deliver</th><th>Deadline</th><th>You get</th><th>Status</th><th></th></tr></thead><tbody id="in"><tr><td colspan="7" class="muted">Loading…</td></tr></tbody></table></div></section>
 
   <section class="d-sec" id="earn" style="padding:0"><h2>Earnings</h2><p>From your job fees. Payments are not tracked here yet.</p>
     <div class="cards"><div class="kpi"><span>Delivered jobs</span><b id="e-done">—</b></div><div class="kpi"><span>Jobs in progress</span><b id="e-open">—</b></div></div></section>
@@ -46,21 +46,22 @@ async function render() {
   api("places").then(places => {
     // the server sends a pilot name only on your own shoots
     const own = places.flatMap(p => p.captures.filter(c => c.pilot_name !== undefined).map(c => ({ ...c, place: p })));
-    $("#cv").innerHTML = own.length ? own.map(c => `<tr><td>${esc(c.place.name)}</td><td>${esc(c.place.city)}</td><td>${esc(c.date)}</td><td><span class="st st-${c.status}">${c.status === "approved" ? "approved" : "waiting for SPIM"}</span></td></tr>`).join("") : `<tr><td colspan="4" class="muted">No shoots yet.</td></tr>`;
-  }).catch(() => { $("#cv").innerHTML = `<tr><td colspan="4" class="muted">Could not load your shoots.</td></tr>`; });
-  $("#in").innerHTML = jobs.length ? jobs.map(r => `<tr><td>R-${r.id}</td><td>${esc(r.area)}</td><td>${esc(r.deliverables)}</td><td>${esc(r.deadline) || "—"}</td><td>${r.fee != null ? fmtINR(r.fee) : "—"}</td><td><span class="st st-${r.status}">${r.status}</span></td><td>${
+    setHTML("#cv", own.length ? own.map(c => `<tr><td>${esc(c.place.name)}</td><td>${esc(c.place.city)}</td><td>${fmtDate(c.date)}</td><td><span class="st st-${c.status}">${c.status === "approved" ? "approved" : "waiting for SPIM"}</span></td></tr>`).join("") : `<tr><td colspan="4" class="muted">No shoots yet.</td></tr>`);
+  }).catch(() => { setHTML("#cv", `<tr><td colspan="4" class="muted">Could not load your shoots.</td></tr>`); });
+  setHTML("#in", jobs.length ? jobs.map(r => `<tr><td>R-${r.id}</td><td>${esc(r.area)}</td><td>${esc(r.deliverables)}</td><td>${fmtDate(r.deadline) || "—"}</td><td>${r.fee != null ? fmtINR(r.fee) : "—"}</td><td><span class="st st-${r.status}">${r.status}</span></td><td>${
     r.status === "Assigned" ? `<button class="btn pri" data-r="accept" data-id="${r.id}">Accept</button><button class="btn no" data-r="decline" data-id="${r.id}">Decline</button>`
     : r.status === "Accepted" ? `<button class="btn pri" data-r="shot" data-id="${r.id}">Mark as shot</button>` : ""}</td></tr>`).join("")
-    : `<tr><td colspan="7" class="muted">No jobs yet.</td></tr>`;
+    : `<tr><td colspan="7" class="muted">No jobs yet.</td></tr>`);
 }
 function showPapers(c) {
   $("#papers").innerHTML = !c ? "Pilot checks are not switched on yet." :
     `<p style="margin-bottom:8px"><span class="st st-${c.ok ? "approved" : "pending"}">${c.ok ? "cleared to fly" : "not cleared"}</span></p>
-     <p>Certificate: ${esc(c.cert_no) || "not on file"}${c.cert_expiry ? ", until " + esc(c.cert_expiry) : ""}<br>Drone UIN: ${esc(c.uin) || "not on file"}<br>Insurance: ${c.insurance_expiry ? "until " + esc(c.insurance_expiry) : "not on file"}</p>
+     <p>Certificate: ${esc(c.cert_no) || "not on file"}${c.cert_expiry ? ", until " + fmtDate(c.cert_expiry) : ""}<br>Drone UIN: ${esc(c.uin) || "not on file"}<br>Insurance: ${c.insurance_expiry ? "until " + fmtDate(c.insurance_expiry) : "not on file"}</p>
      ${c.ok ? "" : "<p style='margin-top:8px'>You can't accept jobs until SPIM records a certificate and insurance that are in date.</p>"}`;
 }
 start("pilot", me => { showPapers(me.compliance); return render(); });
 document.addEventListener("click", e => { const b = e.target.closest("[data-r]"); if (!b) return;
+  if (b.dataset.r === "decline" && !confirm(`Decline job R-${b.dataset.id}? It goes back to SPIM and you can't undo this.`)) return;
   act(async () => { await api(`requests/${b.dataset.id}/${b.dataset.r}`, {}); return { accept: "Job accepted", decline: "Job declined", shot: "Sent to SPIM for checking" }[b.dataset.r]; }, render);
 });
 </script>

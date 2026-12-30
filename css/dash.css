@@ -82,3 +82,44 @@ body.login{min-height:100vh;display:grid;place-items:center;background:radial-gr
   .d-head h1{font-size:34px}
 }
 .st-Accepted::before{background:var(--aqua-300,#7dd3e0)}
+
+/* form fields on the light dashboards (style.css defaults are for dark sections) */
+body.dash main input,body.dash main select,body.dash main textarea{background:#fff;color:var(--navy-900);border-color:rgba(11,37,69,.25)}
+body.dash label.f{color:#4a6079}
+body.dash{grid-template-columns:240px minmax(0,1fr)}
+.side{overflow-y:auto}
+.side a.nav{flex-shrink:0}
+.menu-toggle{display:none}
+.d-sec{scroll-margin-top:16px}
+.d-sec>p,.muted{color:#4f657d}
+.drawer{visibility:hidden;transition:transform .35s ease,visibility 0s .35s}
+.drawer.on{visibility:visible;transition:transform .35s ease}
+.btn{margin-bottom:4px;min-height:30px}
+button:disabled{opacity:.55;cursor:wait}
+table.t td{overflow-wrap:anywhere}
+.toast{width:max-content;max-width:calc(100vw - 32px);text-align:center}
+.toast:not(.on){visibility:hidden}
+@media(max-width:900px){
+  body.dash{grid-template-columns:minmax(0,1fr);align-content:start}
+  .side{position:sticky;top:0;z-index:60;max-height:100vh;gap:4px}
+  .menu-toggle{display:block;margin-left:auto;background:none;border:1px solid rgba(124,232,240,.4);color:#fff;border-radius:999px;padding:8px 18px;font:500 13px var(--sans);cursor:pointer}
+  .side a.nav{display:none;flex-basis:100%;padding:12px 14px}
+  .side.open a.nav{display:block}
+  .d-sec{scroll-margin-top:80px}
+}
+@media(max-width:600px){
+  .cards{grid-template-columns:1fr 1fr;gap:10px}
+  .kpi{padding:14px}
+  .kpi b{font-size:30px}
+  .panel{overflow:visible}
+  table.t{min-width:0}
+  table.t thead{display:none}
+  table.t,table.t tbody,table.t tr,table.t td{display:block;width:100%}
+  table.t tr{padding:8px 0;border-bottom:1px solid rgba(11,37,69,.12)}
+  table.t tr:last-child{border-bottom:0}
+  table.t td{display:flex;flex-wrap:wrap;gap:4px 10px;padding:5px 16px;border:0}
+  table.t td[data-label]::before{content:attr(data-label);flex:0 0 92px;font:500 10px var(--sans);letter-spacing:.12em;text-transform:uppercase;color:#4f657d;padding-top:3px}
+  table.t td:empty{display:none}
+  .btn{min-height:40px;padding:8px 16px}
+}
+.st,.btn{white-space:nowrap}

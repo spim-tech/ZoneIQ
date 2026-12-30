@@ -21,13 +21,18 @@
 <script>
 document.getElementById("lf").addEventListener("submit", async e => {
   e.preventDefault();
-  const err = document.getElementById("err"); err.textContent = "";
+  const err = document.getElementById("err"), btn = e.target.querySelector("button"); err.textContent = "";
+  btn.disabled = true; btn.textContent = "Logging in…";
   try {
     const res = await fetch("/api/login", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ email: document.getElementById("em").value, password: document.getElementById("pw").value }) });
     const data = await res.json();
     if (!res.ok) throw new Error(data.error);
     location.href = data.role + ".html";
-  } catch (x) { err.textContent = x.message || "Could not log in"; }
+  } catch (x) {
+    // a network failure or a non-JSON reply must not show as a browser error
+    err.textContent = x instanceof TypeError || x instanceof SyntaxError ? "Could not reach the server. Check your internet and try again." : x.message || "Could not log in";
+    btn.disabled = false; btn.textContent = "Log in";
+  }
 });
 </script>
 </body>
