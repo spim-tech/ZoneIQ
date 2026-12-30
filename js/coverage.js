@@ -155,8 +155,7 @@
       });
     }
     if (detail) caps.forEach(c => { if (c.path && c.path.length > 1) {
-      L.polyline(c.path, { color: "#fff", weight: 4, opacity: .8, interactive: false }).addTo(m.layer);
-      L.polyline(c.path, { color: "#5b21b6", weight: 2, interactive: false }).addTo(m.layer); arrows(m, c.path);
+            L.polyline(c.path, { color: "#2e1065", weight: 1.5, dashArray: "1 5", lineCap: "round", interactive: false }).addTo(m.layer); arrows(m, c.path);
     } });
   }
 
