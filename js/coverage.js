@@ -41,7 +41,8 @@
   const dates = p => [...new Set(p.captures.map(c => c.date))].sort();
   const capsFor = (p, v) => v === "all" ? approved(p) : p.captures.filter(c => c.date === v);
   const sixAgo = new Date(); sixAgo.setMonth(sixAgo.getMonth() - 6);
-  const COLOUR = { recent: "#0f8a57", mixed: "#0f8a57", old: "#c07400", none: "#b3123f" };
+  const COLOUR = { recent: "#10b981", mixed: "#10b981", old: "#f59e0b", none: "#f43f5e" };
+  const EDGE = { recent: "#047857", mixed: "#047857", old: "#b45309", none: "#be123c" };
   const LABEL = { recent: ["ok", "Recent"], mixed: ["warn", "Partly older"], old: ["warn", "Older"], none: ["mute", "Not shot"] };
   const badge = age => `<span class="badge ${LABEL[age][0]}">${LABEL[age][1]}</span>`;
   const day = d => { const t = new Date(d + "T00:00:00"); return isNaN(t) ? String(d) : t.toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" }); };
@@ -85,6 +86,7 @@
   function setBase(m) {
     Object.values(m.tiles).forEach(t => m.removeLayer(t));
     m.tiles[satellite ? "sat" : "street"].addTo(m);
+    m.getContainer().classList.toggle("sat", satellite);
     $("base").textContent = satellite ? "Street map" : "Satellite";
   }
   function makeMap(id) {
@@ -99,6 +101,7 @@
     });
     setBase(map);
     map.layer = L.layerGroup().addTo(map);
+    map.halo = L.layerGroup().addTo(map);
     L.control.scale({ imperial: false, position: "bottomright" }).addTo(map);
     return map;
   }
@@ -126,37 +129,58 @@
     [["S", path[0]], ["E", path[path.length - 1]]].forEach(([t, at]) => L.marker(at, { interactive: false, icon: icon("end", `<span>${t}</span>`, 20) }).addTo(m.layer));
   }
 
+  const card = (p, r) => `<div class="tip"><b>${esc(p.name)}</b><span>${r.pct}% · ${esc(r.text)}</span><i><u style="width:${Math.min(100, r.pct)}%"></u></i>${approved(p).length ? `<small>Last filmed ${esc(day(approved(p).map(c => c.date).sort().pop()))}</small>` : "<small>Not filmed yet</small>"}</div>`;
+  /* A glow around one place, used when it is hovered on the map or in the list. */
+  function highlight(p) {
+    map.halo.clearLayers();
+    if (!p || cmp || drawing || upload) return;
+    const shape = p.kind === "road" ? L.polyline : L.polygon;
+    shape(p.geometry, { color: "#a855f7", weight: p.kind === "road" ? 28 : 18, opacity: .6, fill: false, interactive: false, className: "z-halo" }).addTo(map.halo);
+    shape(p.geometry, { color: "#7c3aed", weight: p.kind === "road" ? 16 : 7, opacity: .95, fill: false, interactive: false }).addTo(map.halo);
+    map.halo.getLayers().reverse().forEach(l => l.bringToBack()); // glow furthest back, white rim just above it
+  }
   function drawPlace(m, p, v, detail) {
-    const caps = capsFor(p, v), age = ageOf(p, caps), colour = COLOUR[age], r = measure(p, caps);
-    const pick = layer => layer.bindTooltip(`${esc(p.name)}<br>${esc(r.text)} (${r.pct}%)`, { sticky: true }).on("click", () => { if (!drawing && !cmp) select(p, false); }).addTo(m.layer);
-    const line = (pts, o) => pick(L.polyline(pts, { lineCap: "butt", ...o }));
+    const caps = capsFor(p, v), age = ageOf(p, caps), colour = COLOUR[age], edge = EDGE[age], r = measure(p, caps), chosen = sel === p;
+    const pick = layer => layer.bindTooltip(card(p, r), { sticky: true, className: "ztip", opacity: 1 })
+      .on("click", () => { if (!drawing && !cmp) select(p, false); })
+      .on("mouseover", () => { if (!chosen) highlight(p); }).on("mouseout", () => map.halo.clearLayers()).addTo(m.layer);
+    const line = (pts, o) => pick(L.polyline(pts, { lineCap: "round", ...o }));
+    const under = (layer) => layer.addTo(m.layer); // decoration, never takes the pointer
     // what the camera saw, faint, so it can't be mistaken for the covered part
     caps.forEach(c => {
       if (!(c.footprint && c.footprint.length > 2)) return;
       const pending = c.status !== "approved";
-      pick(L.polygon(c.footprint, { stroke: pending, color: "#475569", weight: 1, dashArray: "2 5", fillRule: "nonzero", fillColor: pending ? "#64748b" : colour, fillOpacity: .14 }));
+      pick(L.polygon(c.footprint, { stroke: pending, color: "#475569", weight: 1, dashArray: "2 5", fillRule: "nonzero", fillColor: pending ? "#64748b" : colour, fillOpacity: .13, className: age === "old" ? "k-old" : "k-new" }));
     });
     if (p.kind === "site") {
-      pick(L.polygon(p.geometry, { stroke: false, fillColor: age === "old" ? "url(#p-old)" : colour, fillOpacity: age === "none" ? 0 : age === "old" ? 1 : .42 }));
-      if (age !== "old" && r.stale.length) pick(L.polygon(r.stale.map(g => [g]), { stroke: false, fillColor: "url(#p-old)", fillOpacity: 1 }));
-      if (r.gaps.length) pick(L.polygon(r.gaps.map(g => [g]), { stroke: false, fillColor: "url(#p-gap)", fillOpacity: 1 }));
-      pick(L.polygon(p.geometry, { fill: false, color: "#fff", weight: sel === p ? 7 : 5 }));
-      pick(L.polygon(p.geometry, { fill: false, color: "#0b1b2e", weight: sel === p ? 3 : 1.5 }));
+      if (age !== "none") under(L.polygon(p.geometry, { color: colour, weight: 16, opacity: .5, fill: false, interactive: false, className: "z-glow " + (age === "old" ? "k-old" : "k-new") }));
+      pick(L.polygon(p.geometry, { stroke: false, fillColor: age === "old" ? "url(#p-old)" : age === "none" ? "#fff" : "url(#g-new)", fillOpacity: age === "none" ? .01 : 1, className: age === "old" ? "k-old" : "k-new" }));
+      if (age !== "old" && r.stale.length) pick(L.polygon(r.stale.map(g => [g]), { stroke: false, fillColor: "url(#p-old)", fillOpacity: 1, className: "k-old" }));
+      if (r.gaps.length) pick(L.polygon(r.gaps.map(g => [g]), { stroke: false, fillColor: "url(#p-gap)", fillOpacity: 1, className: "k-gap" }));
+      pick(L.polygon(p.geometry, { fill: false, color: "#fff", weight: chosen ? 8 : 6 }));
+      pick(L.polygon(p.geometry, { fill: false, color: edge, weight: chosen ? 3.5 : 2.5, dashArray: age === "none" ? "8 7" : null, className: age === "none" ? "k-gap" : age === "old" ? "k-old" : "k-new" }));
+      if (chosen && detail) under(L.polygon(p.geometry, { fill: false, color: "#fff", weight: 1.5, dashArray: "6 10", interactive: false, className: "z-march" }));
     } else {
-      const wide = sel === p;
-      // casings first, so joins between covered and missing pieces stay clean
-      r.pieces.forEach(s => { if (s.covered) line(s.pts, { color: "#0b1b2e", opacity: wide ? .9 : .45, weight: wide ? 15 : 12, lineCap: "round" }); });
-      r.pieces.forEach(s => line(s.pts, { color: "#fff", weight: s.covered ? (wide ? 12 : 10) : 9, lineCap: s.covered ? "round" : "butt" }));
+      const k = chosen ? 1.25 : 1;
+      // glow, then casings, so joins between covered and missing pieces stay clean
+      r.pieces.forEach(s => { if (s.covered) under(L.polyline(s.pts, { color: s.old ? COLOUR.old : COLOUR.recent, weight: 22 * k, opacity: .42, interactive: false, className: "z-glow " + (s.old ? "k-old" : "k-new") })); });
+      r.pieces.forEach(s => { if (s.covered) line(s.pts, { color: s.old ? EDGE.old : EDGE.recent, weight: 13 * k, className: s.old ? "k-old" : "k-new" }); });
+      r.pieces.forEach(s => line(s.pts, { color: "#fff", weight: (s.covered ? 10.5 : 9) * k, lineCap: s.covered ? "round" : "butt", className: s.covered ? (s.old ? "k-old" : "k-new") : "k-gap" }));
       r.pieces.forEach(s => {
-        if (s.covered) {
-          line(s.pts, { color: s.old ? COLOUR.old : COLOUR.recent, weight: wide ? 8 : 7, lineCap: "round" });
-          if (s.old) line(s.pts, { color: "#fff", weight: wide ? 8 : 7, dashArray: "3 11" });
-        } else line(s.pts, { color: COLOUR.none, weight: 5, dashArray: "7 7" });
+        if (!s.covered) return void line(s.pts, { color: COLOUR.none, weight: 5.5 * k, dashArray: "9 7", lineCap: "butt", className: "k-gap" });
+        const cls = s.old ? "k-old" : "k-new";
+        line(s.pts, { color: s.old ? COLOUR.old : COLOUR.recent, weight: 8 * k, className: cls });
+        if (s.old) line(s.pts, { color: "#b45309", weight: 8 * k, dashArray: "3 9", lineCap: "butt", className: cls });
+        // a thin highlight along the top gives the line depth
+        under(L.polyline(s.pts, { color: "#fff", weight: 1.8 * k, opacity: .65, interactive: false, className: cls }));
+        if (chosen && detail && !s.old) under(L.polyline(s.pts, { color: "#fff", weight: 3, opacity: .85, dashArray: "1 17", interactive: false, className: "z-flow " + cls }));
       });
     }
     if (detail) caps.forEach(c => { if (c.path && c.path.length > 1) {
-            L.polyline(c.path, { color: "#2e1065", weight: 1.5, dashArray: "1 5", lineCap: "round", interactive: false }).addTo(m.layer); arrows(m, c.path);
+      L.polyline(c.path, { color: "#fff", weight: 4, opacity: .7, interactive: false }).addTo(m.layer);
+      L.polyline(c.path, { color: "#7c3aed", weight: 2, dashArray: "4 5", interactive: false }).addTo(m.layer); arrows(m, c.path);
     } });
+    if (!chosen && !cmp) L.marker(centre(p), { interactive: false, keyboard: false, icon: L.divIcon({ className: "pct-tag " + age, html: `<span>${age === "none" ? "Not filmed" : r.pct + "%"}</span>`, iconSize: [90, 22] }) }).addTo(m.layer);
   }
 
   function drawPins(m, list) {
@@ -229,13 +253,18 @@
   }
 
   function redraw() {
-    map.layer.clearLayers(); if (map2) map2.layer.clearLayers();
+    map.layer.clearLayers(); map.halo.clearLayers(); if (map2) map2.layer.clearLayers();
     if (cmp && sel) { drawPlace(map, sel, cmp[0], true); drawPlace(map2, sel, cmp[1], true); }
     else {
       const list = shown();
       if (sel && !list.includes(sel)) list.push(sel);
       const near = map.getZoom() >= SHAPES_FROM;
-      list.forEach(p => { if (near || p === sel) drawPlace(map, p, sel === p ? view : "all", sel === p); });
+      list.forEach(p => { if (p !== sel && near) drawPlace(map, p, "all", false); });
+      if (sel) {
+        // spotlight: everything else steps back behind a soft shade
+        if (!drawing && !upload) L.rectangle([[-85, -180], [85, 180]], { stroke: false, fillColor: "#0d0920", fillOpacity: .24, interactive: false }).addTo(map.layer);
+        drawPlace(map, sel, view, true);
+      }
       if (!near && !drawing && !upload) drawPins(map, list.filter(p => p !== sel));
     }
     if (gapMark) L.polyline(gapMark, { color: "#facc15", weight: 18, opacity: .55, interactive: false }).addTo(map.layer);
@@ -369,6 +398,15 @@
     $("q").value = ""; $("fcity").value = ""; $("ftype").value = ""; $("fage").value = "";
     render(); fit(places.flatMap(p => p.geometry));
   }
+  const hover = e => { const b = e.target.closest("button[data-i]"); highlight(b ? places[+b.dataset.i] : null); };
+  $("list").addEventListener("mouseover", hover); $("list").addEventListener("focusin", hover);
+  $("list").addEventListener("mouseleave", () => highlight(null)); $("list").addEventListener("focusout", () => highlight(null));
+  document.querySelectorAll("[data-focus]").forEach(b => b.addEventListener("click", () => {
+    const on = b.getAttribute("aria-pressed") !== "true";
+    document.querySelectorAll("[data-focus]").forEach(x => x.setAttribute("aria-pressed", on && x === b));
+    $("maps").dataset.focus = on ? b.dataset.focus : "";
+  }));
+  if (matchMedia("(max-width:760px)").matches) $("legend").open = false;
   function back() { endTools(); sel = null; view = "all"; setCompare(null); setHash(); render(); fit(shown().flatMap(p => p.geometry)); }
   function setCompare(c) {
     cmp = c; gapMark = null; document.body.classList.toggle("comparing", !!c);

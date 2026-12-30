@@ -33,13 +33,13 @@
   const map = L.map(box, { zoomControl: true, scrollWheelZoom: false }).setView([17.44, 78.38], 12);
   L.tileLayer(ZQ_MAPS.light.url, { attribution: ZQ_MAPS.light.attr, maxZoom: ZQ_MAPS.light.maxZoom }).addTo(map);
   map.attributionControl.setPrefix(false);
-  const all = [], G = window.ZQGeo, green = "#0f8a57", amber = "#c07400", red = "#b3123f";
+  const all = [], G = window.ZQGeo, green = "#10b981", amber = "#f59e0b", red = "#f43f5e";
   places.forEach(p => {
     const caps = p.captures.filter(c => c.status === "approved");
     const add = layer => layer.bindTooltip(esc(p.name)).on("click", () => location.href = "coverage.html#place=" + encodeURIComponent(p.id)).addTo(map);
     if (p.kind === "road") {
       // the same covered / not covered pieces the full map draws
-      G.roadCoverage(p.geometry, caps, ago).pieces.forEach(s => add(L.polyline(s.pts, { color: !s.covered ? red : s.old ? amber : green, weight: 6, lineCap: s.covered ? "round" : "butt", dashArray: s.covered ? null : "6 6" })));
+      G.roadCoverage(p.geometry, caps, ago).pieces.forEach(s => { L.polyline(s.pts, { color: "#fff", weight: 10, interactive: false }).addTo(map); add(L.polyline(s.pts, { color: !s.covered ? red : s.old ? amber : green, weight: 6, lineCap: s.covered ? "round" : "butt", dashArray: s.covered ? null : "6 6" })); });
     } else {
       add(L.polygon(p.geometry, { color: red, weight: 2, dashArray: "6 6", fillOpacity: .06 }));
       caps.filter(c => c.footprint && c.footprint.length > 2).sort((a, b) => a.date.localeCompare(b.date)).forEach(c => {
