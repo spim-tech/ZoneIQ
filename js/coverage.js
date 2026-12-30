@@ -206,8 +206,8 @@
       const path = caps[i].path;
       if (!start) {
         start = now; lengths = path.slice(1).map((b, k) => G.dist(path[k], b));
-        glow = L.polyline([], { color: "#22d3ee", weight: 12, opacity: .3, interactive: false }).addTo(layer);
-        trail = L.polyline([], { color: "#22d3ee", weight: 4, interactive: false }).addTo(layer);
+        glow = L.polyline([], { color: "#c084fc", weight: 12, opacity: .3, interactive: false }).addTo(layer);
+        trail = L.polyline([], { color: "#c084fc", weight: 4, interactive: false }).addTo(layer);
         drone.bindTooltip(esc(day(caps[i].date)), { permanent: true, direction: "top", offset: [0, -16] }).openTooltip();
         drone.setTooltipContent(esc(day(caps[i].date)));
       }
