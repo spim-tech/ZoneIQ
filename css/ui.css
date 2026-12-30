@@ -3,11 +3,14 @@
 @font-face{font-family:"InterZ";src:url("../assets/fonts/inter-latin-ext-wght-normal.woff2") format("woff2");font-weight:100 900;font-display:swap;unicode-range:U+0100-02BA,U+1E00-1E9F,U+20A0-20C0,U+2C60-2C7F}
 :root{
   --font:"InterZ",system-ui,-apple-system,"Segoe UI",sans-serif;
-  --ink:#0b1b2e; --ink-2:#45586e; --ink-3:#5f7189;
-  --bg:#f5f7fa; --surface:#fff; --line:#e3e9f0; --line-2:#cfd8e3;
-  --navy:#08182c; --navy-2:#102844; --on-navy:#c3d2e4;
-  --accent:#0b7f8c; --accent-hover:#08656f; --accent-bright:#3ddbe6; --accent-soft:#e3f6f8;
+  /* brand: change these to match the SPIM logo and the whole site follows */
+  --brand-1:#22d3ee; --brand-2:#6366f1; --brand-grad:linear-gradient(120deg,#0891b2,#4f46e5);
+  --ink:#0a1124; --ink-2:#414d68; --ink-3:#5b6784;
+  --bg:#f3f5fb; --surface:#fff; --line:#e2e6f2; --line-2:#ccd3e6;
+  --navy:#060a18; --navy-2:#121a36; --on-navy:#b9c4e0;
+  --accent:#4f46e5; --accent-hover:#4338ca; --accent-bright:#22d3ee; --accent-soft:#eceefe;
   --ok:#0f7a4f; --ok-soft:#e4f5ec; --warn:#9a5b00; --warn-soft:#fdf1dc; --bad:#a9143f; --bad-soft:#fce8ee; --info:#2455c3; --info-soft:#e8eefc;
+  --glow:0 0 0 1px rgb(99 102 241/.18),0 8px 30px rgb(79 70 229/.18);
   --s1:0.25rem; --s2:0.5rem; --s3:0.75rem; --s4:1rem; --s5:1.5rem; --s6:2rem; --s7:3rem; --s8:4.5rem;
   --r-sm:8px; --r:12px; --r-lg:18px;
   --shadow:0 1px 2px rgb(11 27 46/.06),0 1px 3px rgb(11 27 46/.05);
@@ -35,3 +38,10 @@ input[type=checkbox],input[type=radio]{width:auto;min-height:0;accent-color:var(
 .badge.ok{background:var(--ok-soft);color:var(--ok)}.badge.warn{background:var(--warn-soft);color:var(--warn)}.badge.bad{background:var(--bad-soft);color:var(--bad)}.badge.mute{background:#eef1f5;color:var(--ink-3)}
 @media (pointer:coarse){.btn,input,select{min-height:2.75rem}}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important;scroll-behavior:auto!important}}
+
+/* futuristic layer: gradient actions, soft glow, glass */
+.btn{border-radius:10px}
+.btn.primary{background:var(--brand-grad);border-color:transparent;box-shadow:0 6px 18px rgb(79 70 229/.3);transition:filter .15s,box-shadow .15s,transform .15s}
+.btn.primary:hover{background:var(--brand-grad);filter:brightness(1.1);box-shadow:0 8px 26px rgb(34 211 238/.35);transform:translateY(-1px)}
+.card{border-radius:16px;box-shadow:0 1px 2px rgb(10 17 36/.05),0 8px 24px -12px rgb(10 17 36/.12)}
+body{background:radial-gradient(60rem 30rem at 100% -10%,rgb(34 211 238/.09),transparent),radial-gradient(50rem 30rem at 0% 110%,rgb(99 102 241/.08),transparent),var(--bg);background-attachment:fixed}

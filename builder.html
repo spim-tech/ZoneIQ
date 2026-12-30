@@ -5,7 +5,7 @@
 <meta name="theme-color" content="#ffffff">
 <title>ZoneIQ · Builder dashboard</title>
 <link rel="preload" href="assets/fonts/inter-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="css/ui.css"><link rel="stylesheet" href="css/dash.css">
+<link rel="stylesheet" href="css/ui.css"><link rel="stylesheet" href="css/dash.css"><link rel="stylesheet" href="css/chat.css">
 </head>
 <body class="dash">
 <aside class="side">
@@ -73,7 +73,7 @@
   </form>
 </dialog>
 
-<script src="data.js"></script><script src="js/dash.js"></script><script src="js/store.js"></script><script src="js/maps-config.js"></script><script src="js/geo.js"></script><script src="js/minimap.js"></script>
+<script src="data.js"></script><script src="js/dash.js"></script><script src="js/store.js"></script><script src="js/chat.js"></script><script src="js/maps-config.js"></script><script src="js/geo.js"></script><script src="js/minimap.js"></script>
 <script>
 const D = ZONEIQ;
 api("places").then(p => { $("#k-cov").textContent = p.filter(x => x.captures.length).length; }).catch(() => { $("#k-cov").textContent = "—"; });
@@ -86,7 +86,7 @@ const card = r => orderCard({
     ["Price", r.price ? `${fmtINR(r.price)}<small>${r.paid >= r.price ? "Paid" : r.paid ? "Paid " + fmtINR(r.paid) : r.status === "Cancelled" ? "" : "Not paid yet"}</small>` : "To be confirmed"]
   ],
   note: r.status === "Cancelled" ? `Cancelled by ${r.cancelled_by === "admin" ? "SPIM" : "you"}${r.cancel_reason ? ": " + r.cancel_reason : ""}` : "",
-  actions: r.tour_url && r.status === "Delivered" ? `<a class="btn primary" href="${esc(r.tour_url)}" target="_blank" rel="noopener noreferrer">Open virtual tour</a>` : "",
+  actions: (r.tour_url && r.status === "Delivered" ? `<a class="btn primary" href="${esc(r.tour_url)}" target="_blank" rel="noopener noreferrer">Open virtual tour</a>` : "") + chatButton(r.id),
   menu: ["New", "Assigned"].includes(r.status) ? `<button type="button" class="danger" data-cancel="${r.id}">Cancel order</button>` : ""
 });
 const none = () => empty("No orders yet", "Ask for a shoot, or pick a covered place on the map.", `<br><button class="btn primary" type="button" data-open="req-drawer">New shoot request</button>`);
@@ -121,6 +121,7 @@ document.addEventListener("click", async e => {
     act(async () => { await api(`requests/${id}/cancel`, {}); return "Request cancelled"; }, render);
 });
 $("#rd").min = new Date().toLocaleDateString("en-CA");
+startChat("builder");
 start("builder", render);
 </script>
 </body>

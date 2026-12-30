@@ -5,7 +5,7 @@
 <meta name="theme-color" content="#ffffff">
 <title>ZoneIQ · Pilot dashboard</title>
 <link rel="preload" href="assets/fonts/inter-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="css/ui.css"><link rel="stylesheet" href="css/dash.css">
+<link rel="stylesheet" href="css/ui.css"><link rel="stylesheet" href="css/dash.css"><link rel="stylesheet" href="css/chat.css">
 </head>
 <body class="dash">
 <aside class="side">
@@ -60,14 +60,15 @@
   </section>
 </main>
 
-<script src="js/dash.js"></script><script src="js/store.js"></script><script src="js/maps-config.js"></script><script src="js/geo.js"></script><script src="js/minimap.js"></script>
+<script src="js/dash.js"></script><script src="js/store.js"></script><script src="js/chat.js"></script><script src="js/maps-config.js"></script><script src="js/geo.js"></script><script src="js/minimap.js"></script>
 <script>
 const card = r => orderCard({
   title: `R-${r.id} · ${r.area}`, sub: `${r.city} · ${r.deliverables}`, status: r.status,
   facts: [["Deadline", fmtDate(r.deadline) || "—"], ["You get", `${r.fee != null ? fmtINR(r.fee) : "—"}${r.paid_out ? `<small>Paid ${fmtINR(r.paid_out)}</small>` : ""}`], r.notes && ["Notes", esc(r.notes)]],
-  actions: r.status === "Assigned" ? `<button class="btn primary" type="button" data-r="accept" data-id="${r.id}">Accept</button><button class="btn danger" type="button" data-r="decline" data-id="${r.id}">Decline</button>`
+  // a job that is only offered has no conversation yet
+  actions: (r.status === "Assigned" ? `<button class="btn primary" type="button" data-r="accept" data-id="${r.id}">Accept</button><button class="btn danger" type="button" data-r="decline" data-id="${r.id}">Decline</button>`
     : r.status === "Accepted" ? `<a class="btn" href="coverage.html">Add coverage</a><button class="btn primary" type="button" data-r="shot" data-id="${r.id}">Mark as shot</button>`
-    : r.status === "Shot" ? `<span class="hint">SPIM is checking your shoot.</span>` : ""
+    : r.status === "Shot" ? `<span class="hint">SPIM is checking your shoot.</span>` : "") + (r.mine ? chatButton(r.id) : "")
 });
 async function render() {
   const jobs = await api("requests").catch(e => { if (!$("#in")._html) ["#in", "#now"].forEach(s => setHTML(s, empty("Could not load", e.message))); throw e; });
@@ -97,6 +98,7 @@ document.addEventListener("click", async e => {
   if (r === "decline" && !await ask({ title: `Decline job R-${id}?`, text: "It goes back to SPIM and you can't undo this.", ok: "Decline", danger: true })) return;
   act(async () => { await api(`requests/${id}/${r}`, {}); return { accept: "Job accepted", decline: "Job declined", shot: "Sent to SPIM for checking" }[r]; }, render);
 });
+startChat("pilot");
 start("pilot", me => { showPapers(me.compliance); return render(); });
 </script>
 </body>

@@ -13,13 +13,15 @@
 <link rel="preload" href="assets/fonts/inter-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="css/ui.css">
 <link rel="stylesheet" href="css/style.css">
+<link rel="stylesheet" href="css/showcase.css">
 <script src="data.js" defer></script>
 <script src="js/maps-config.js" defer></script>
 <script src="js/icons.js" defer></script>
 <script src="js/main.js" defer></script>
 <script src="js/explorer.js" defer></script>
+<script src="js/showcase.js" defer></script>
 </head>
-<body class="site">
+<body class="site home">
 <a class="skip" href="#main">Skip to content</a>
 
 <nav class="top" aria-label="Main">
@@ -27,6 +29,7 @@
     <a class="logo" href="#top">Zone<b>IQ</b></a>
     <ul id="menu">
       <li><a href="#how">How it works</a></li>
+      <li><a href="#live">Order tracking</a></li>
       <li><a href="#builders">For builders</a></li>
       <li><a href="#pilots">For pilots</a></li>
       <li><a href="#coverage">Coverage</a></li>
@@ -41,45 +44,99 @@
 <main id="main">
 <header class="hero" id="top">
   <div class="wrap">
-    <div>
+    <div class="hero-copy">
       <span class="eyebrow">Drone coverage marketplace</span>
       <h1>Your site, <em>seen from above.</em></h1>
-      <p class="sub">Drone coverage from local pilots, delivered straight into your virtual tour.</p>
+      <p class="sub">See which roads and sites are already covered. Ask for a new shoot where they are not. The footage arrives inside your virtual tour.</p>
       <div class="btns">
         <a class="pill" href="#coverage">Explore coverage</a>
-        <a class="pill ghost" href="#pilots">Join as a pilot</a>
+        <a class="pill ghost" href="#how">See how it works</a>
       </div>
+      <p class="hero-note"><a href="#pilots">Fly drones? Join as a pilot →</a></p>
     </div>
-    <figure class="figure">
-      <svg viewBox="0 0 560 390" role="img" aria-label="Illustration of a coverage map: one road shot recently, one shot earlier, one stretch not covered, and a covered site">
-        <rect width="560" height="390" fill="#0e2340"/>
-        <g fill="#16304f"><rect x="40" y="40" width="54" height="34" rx="3"/><rect x="104" y="40" width="30" height="34" rx="3"/><rect x="40" y="84" width="94" height="26" rx="3"/><rect x="196" y="32" width="46" height="52" rx="3"/><rect x="252" y="32" width="70" height="24" rx="3"/><rect x="252" y="64" width="34" height="20" rx="3"/><rect x="402" y="44" width="62" height="38" rx="3"/><rect x="474" y="44" width="40" height="62" rx="3"/><rect x="58" y="196" width="40" height="56" rx="3"/><rect x="108" y="196" width="58" height="26" rx="3"/><rect x="108" y="232" width="30" height="20" rx="3"/><rect x="232" y="240" width="66" height="40" rx="3"/><rect x="308" y="240" width="36" height="40" rx="3"/><rect x="420" y="250" width="48" height="30" rx="3"/><rect x="478" y="226" width="42" height="54" rx="3"/><rect x="60" y="320" width="70" height="30" rx="3"/><rect x="140" y="320" width="34" height="30" rx="3"/><rect x="384" y="330" width="80" height="24" rx="3"/></g>
-        <path d="M0 140H560M172 0V390M0 300C130 300 200 375 330 372M372 0C372 120 420 180 560 190" fill="none" stroke="#274568" stroke-width="14"/>
-        <path d="M22 166H178Q196 166 196 148V140" fill="none"/>
-        <path d="M0 140H372" fill="none" stroke="#34d399" stroke-width="6" stroke-linecap="round"/>
-        <path d="M372 140H560" fill="none" stroke="#a9b9cf" stroke-width="5" stroke-dasharray="2 10"/>
-        <path d="M172 140V300" fill="none" stroke="#f5b84b" stroke-width="6" stroke-dasharray="14 7"/>
-        <path d="M222 165L362 165L394 218L330 222L232 214Z" fill="#34d399" fill-opacity=".2" stroke="#34d399" stroke-width="2.5"/>
-        <g fill="#fff" stroke="#08182c" stroke-width="3"><circle cx="60" cy="140" r="7"/><circle cx="372" cy="140" r="7"/><circle cx="172" cy="300" r="7"/></g>
-        <g transform="translate(292 190)">
-          <circle r="26" fill="#08182c" stroke="#3ddbe6" stroke-width="2"/>
-          <g fill="none" stroke="#fff" stroke-width="1.8"><circle cx="-9" cy="-9" r="5"/><circle cx="9" cy="-9" r="5"/><circle cx="-9" cy="9" r="5"/><circle cx="9" cy="9" r="5"/><path d="M-5.5-5.5L5.5 5.5M5.5-5.5L-5.5 5.5"/></g>
-        </g>
-      </svg>
-      <figcaption><b>Illustration</b><span class="key"><i></i>Recent</span><span class="key"><i class="old"></i>Older</span><span class="key"><i class="gap"></i>Not covered</span></figcaption>
-    </figure>
+    <div class="console" id="console">
+      <div class="con-bar">
+        <p><span class="pulse" aria-hidden="true"></span><b>Coverage map</b><em>Sample simulation · not live data</em></p>
+        <button type="button" id="sim-toggle" aria-pressed="false" hidden>Pause</button>
+      </div>
+      <div class="con-grid">
+        <div class="con-map">
+          <svg id="sim" viewBox="0 0 800 500" role="img" aria-label="Simulated map: a drone flies sample roads and sites, and they turn green as they are covered. Amber dashed roads are older coverage, grey dotted roads are not covered."><rect width="800" height="500" class="s-bg"/></svg>
+          <p class="con-legend"><span class="key"><i></i>Recent</span><span class="key"><i class="old"></i>Older</span><span class="key"><i class="gap"></i>Not covered</span><span class="key"><i class="fly"></i>Drone</span></p>
+        </div>
+        <div class="con-side">
+          <dl class="con-stats">
+            <div><dt>Roads recent</dt><dd><span id="k-road">0</span>%</dd><span class="meter"><i id="m-road"></i></span></div>
+            <div><dt>Sites covered</dt><dd><span id="k-site">0</span><small>/<span id="k-sites">0</span></small></dd><span class="meter"><i id="m-site"></i></span></div>
+          </dl>
+          <p class="feed-head">Activity (sample)</p>
+          <ul class="feed" id="feed"></ul>
+        </div>
+      </div>
+      <noscript><p class="con-noscript">The animated sample map needs JavaScript.</p></noscript>
+    </div>
   </div>
 </header>
 
-<section id="how">
+<section class="dark flow" id="how">
   <div class="wrap">
-    <span class="eyebrow">How it works</span>
-    <h2>Three steps from site to tour.</h2>
-    <p class="intro">A plot is only as convincing as its surroundings. Buyers want to see the road, the water, the neighbours and the skyline.</p>
-    <div class="grid3">
-      <div class="box"><span class="num">1</span><h3>Choose an area</h3><p>Search a city and area. See where coverage already exists.</p></div>
-      <div class="box"><span class="num">2</span><h3>Reuse or request</h3><p>Use existing coverage, or request a new shoot with your deadline and budget.</p></div>
-      <div class="box"><span class="num">3</span><h3>Get it in your tour</h3><p>We verify, license and host the footage inside your virtual tour.</p></div>
+    <div class="sec-head">
+      <span class="eyebrow">How it works · sample screens</span>
+      <h2>From a request to a tour, with SPIM in the middle.</h2>
+      <p class="intro">Buyers want to see the road, the water, the neighbours and the skyline. Here is how a site gets covered.</p>
+    </div>
+    <div class="stepper" id="stepper">
+      <div class="steps-nav" role="tablist" aria-label="Steps"><button type="button" role="tab" id="st-0" aria-controls="sp-0" aria-selected="true" tabindex="0"><i>1</i><span>Builder requests</span></button><button type="button" role="tab" id="st-1" aria-controls="sp-1" aria-selected="false" tabindex="-1"><i>2</i><span>SPIM prices and assigns</span></button><button type="button" role="tab" id="st-2" aria-controls="sp-2" aria-selected="false" tabindex="-1"><i>3</i><span>Pilot flies</span></button><button type="button" role="tab" id="st-3" aria-controls="sp-3" aria-selected="false" tabindex="-1"><i>4</i><span>Coverage on map</span></button><button type="button" role="tab" id="st-4" aria-controls="sp-4" aria-selected="false" tabindex="-1"><i>5</i><span>Tour delivered</span></button></div>
+      <div class="relay" id="relay" aria-label="Builder talks to SPIM, SPIM talks to the pilot. Builder and pilot do not talk directly." role="img">
+        <span class="node" data-node="builder">Builder</span><span class="wire" data-wire="b"></span><span class="node spim" data-node="spim">SPIM</span><span class="wire" data-wire="p"></span><span class="node" data-node="pilot">Pilot</span>
+      </div>
+      <p class="relay-note">Every order has its own messages. Builders and pilots only talk to SPIM, never to each other. The messages shown here are made-up samples.</p>
+      <div class="step-stack">
+      <div class="step-panel on" role="tabpanel" id="sp-0" aria-labelledby="st-0">
+        <div class="step-copy"><h3>The builder asks for a site</h3><p>Pick the area and what you need: photos, video, 360 or a map. The request goes to SPIM, not to a pilot.</p></div>
+        <div class="step-screen"><div class="win"><div class="win-bar"><i></i><i></i><i></i><span>Builder · New shoot request</span><em>Sample</em></div><div class="win-body"><dl class="mk"><div><dt>Area</dt><dd>Sample Site 07</dd></div><div><dt>Deliverables</dt><dd><span class="mk-chip on">Photos</span><span class="mk-chip on">Video</span><span class="mk-chip on">360</span><span class="mk-chip">Ortho</span></dd></div><div><dt>Deadline</dt><dd>Optional</dd></div><div><dt>Notes</dt><dd>Include the approach road</dd></div></dl><span class="mk-btn">Submit request</span></div></div></div>
+        <div class="step-talk"><div class="thread "><p class="th-head">Builder ↔ SPIM</p><ul><li class="them"><b>Builder</b><span>Can the approach road be included?</span></li><li class="me"><b>SPIM</b><span>Yes, noted on your request. I will confirm the price.</span></li></ul></div></div>
+      </div>
+      <div class="step-panel" role="tabpanel" id="sp-1" aria-labelledby="st-1">
+        <div class="step-copy"><h3>SPIM prices it and picks a pilot</h3><p>SPIM sets the builder’s price and, separately, the pilot’s fee. The job goes to one pilot, to pilots in the city, or in-house.</p></div>
+        <div class="step-screen"><div class="win"><div class="win-bar"><i></i><i></i><i></i><span>SPIM · Request R-101</span><em>Sample</em></div><div class="win-body"><div class="mk-row"><b>Sample Site 07</b><span class="badge warn">New</span></div><dl class="mk"><div><dt>Builder price</dt><dd>Quoted per job</dd></div><div><dt>Pilot fee</dt><dd>Set separately</dd></div></dl><p class="mk-label">Send to</p><ul class="mk-list"><li class="on">One pilot <span>Sample Pilot A</span></li><li>Pilots in the city <span>First to accept</span></li><li>In-house</li></ul><span class="mk-btn">Assign job</span></div></div></div>
+        <div class="step-talk"><div class="thread "><p class="th-head">SPIM ↔ Builder</p><ul><li class="me"><b>SPIM</b><span>R-101 is priced. You can cancel until a pilot accepts.</span></li><li class="them"><b>Builder</b><span>Looks good.</span></li></ul></div><div class="thread pl"><p class="th-head">SPIM ↔ Pilot</p><ul><li class="me"><b>SPIM</b><span>A job in your city is waiting. Your fee is on the job card.</span></li><li class="them"><b>Pilot</b><span>Accepted.</span></li></ul></div></div>
+      </div>
+      <div class="step-panel" role="tabpanel" id="sp-2" aria-labelledby="st-2">
+        <div class="step-copy"><h3>The pilot accepts and flies</h3><p>The pilot sees the job and their own fee, flies the site, then marks it as shot.</p></div>
+        <div class="step-screen"><div class="win"><div class="win-bar"><i></i><i></i><i></i><span>Pilot · My jobs</span><em>Sample</em></div><div class="win-body"><div class="mk-row"><b>R-101 · Sample Site 07</b><span class="badge">Accepted</span></div><svg class="mk-map" viewBox="0 0 320 130" aria-hidden="true"><path class="m-road" d="M0 96H320M84 0V130M236 0V130"/><path class="m-site" d="M112 22H212L224 80H104Z"/><path class="m-flight" d="M84 96L118 30H204L210 46H114L111 62H214L218 76H108"/><circle class="m-drone" cx="160" cy="76" r="7"/></svg><p class="mk-label">Photos · Video · 360</p><span class="mk-btn">Mark as shot</span></div></div></div>
+        <div class="step-talk"><div class="thread pl"><p class="th-head">SPIM ↔ Pilot</p><ul><li class="me"><b>SPIM</b><span>Please include the road on the south side.</span></li><li class="them"><b>Pilot</b><span>Done. Marked as shot.</span></li></ul></div></div>
+      </div>
+      <div class="step-panel" role="tabpanel" id="sp-3" aria-labelledby="st-3">
+        <div class="step-copy"><h3>It appears on the coverage map</h3><p>SPIM checks the shoot. Once approved, the road or site shows on the map with the date it was flown.</p></div>
+        <div class="step-screen"><div class="win"><div class="win-bar"><i></i><i></i><i></i><span>Coverage map</span><em>Sample</em></div><div class="win-body"><svg class="mk-map tall" viewBox="0 0 320 180" aria-hidden="true"><path class="m-road" d="M0 140H320M84 0V180M236 0V180M0 36H320"/><path class="m-recent" d="M0 140H236"/><path class="m-old" d="M236 0V180"/><path class="m-none" d="M0 36H236"/><path class="m-site done" d="M112 56H212L224 122H104Z"/></svg><p class="mk-keys"><span class="key"><i></i>Recent</span><span class="key"><i class="old"></i>Older</span><span class="key"><i class="gap"></i>Not covered</span></p></div></div></div>
+        <div class="step-talk"><div class="thread "><p class="th-head">SPIM ↔ Builder</p><ul><li class="me"><b>SPIM</b><span>The shoot is checked and approved. It is on your map.</span></li><li class="them"><b>Builder</b><span>Can I see the tour next?</span></li><li class="me"><b>SPIM</b><span>We are preparing it now.</span></li></ul></div></div>
+      </div>
+      <div class="step-panel" role="tabpanel" id="sp-4" aria-labelledby="st-4">
+        <div class="step-copy"><h3>The builder gets the tour</h3><p>The footage goes into a virtual tour made in Hookbot. The builder opens it from their account. Full tours are not shown publicly.</p></div>
+        <div class="step-screen"><div class="win"><div class="win-bar"><i></i><i></i><i></i><span>Builder · Delivered content</span><em>Sample</em></div><div class="win-body"><div class="mk-row"><b>Sample Site 07</b><span class="badge ok">Delivered</span></div><div class="mk-tour"><svg viewBox="0 0 320 130" preserveAspectRatio="xMidYMid slice" aria-hidden="true"><path class="t-far" d="M0 70L40 58L76 66L130 46L178 64L230 50L282 62L320 54V130H0Z"/><path class="t-near" d="M0 96L60 82L150 92L240 78L320 90V130H0Z"/></svg><span>Private: opens in the builder’s account</span></div><span class="mk-btn">Open virtual tour</span></div></div></div>
+        <div class="step-talk"><div class="thread "><p class="th-head">SPIM ↔ Builder</p><ul><li class="me"><b>SPIM</b><span>Your tour is ready in your account.</span></li><li class="them"><b>Builder</b><span>Thank you. Next we need the second site.</span></li></ul></div></div>
+      </div>
+      </div>
+      <div class="step-ctrl">
+        <button type="button" id="step-prev">← Previous</button>
+        <button type="button" id="step-play" aria-pressed="false">Play walkthrough</button>
+        <button type="button" id="step-next">Next →</button>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section id="live">
+  <div class="wrap">
+    <div class="sec-head">
+      <span class="eyebrow">Order tracking · sample orders</span>
+      <h2>Know where every order stands.</h2>
+      <p class="intro">Each request moves through five stages in your dashboard. Choose a sample order to see its history.</p>
+    </div>
+    <div class="track" id="track">
+      <ul class="orders-list" id="orders-list" aria-label="Sample orders"></ul>
+      <div class="order-detail" id="order-detail" aria-live="polite"><p class="muted">The sample orders need JavaScript.</p></div>
     </div>
   </div>
 </section>

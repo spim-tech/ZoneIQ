@@ -44,6 +44,15 @@ const cleared = c => !!(c && c.cert_no && c.cert_expiry >= today() && c.insuranc
 const paperwork = (db, id) => db.prepare("SELECT cert_no,cert_expiry,uin,insurance_expiry FROM compliance WHERE user_id=?").bind(id).first();
 const missing002 = e => /no such table: (places|captures|compliance)\b/.test(String(e.message));
 
+const noMessages = e => /no such table: messages\b/.test(String(e.message));
+// how far a user has read a thread is kept in "seen" under a negative id, so it can never meet an order number
+const threadKey = (rid, thread) => -(rid * 2 + (thread === "pilot" ? 1 : 0));
+// run statements together with the message clean-up they need; works before db/007.sql too
+async function withMessages(db, cleanup, statements) {
+  try { return (await db.batch([...cleanup, ...statements])).slice(cleanup.length); }
+  catch (e) { if (!noMessages(e)) throw e; return db.batch(statements); }
+}
+
 const cookie = (value, age) => `zq=${value}; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=${age}`;
 const token = request => (request.headers.get("cookie") || "").match(/(?:^|;\s*)zq=([0-9a-f]{64})/)?.[1];
 
@@ -141,13 +150,22 @@ async function route({ request, env }) {
     // unfinished jobs of a pilot who is leaving go back to SPIM
     const release = db.prepare("UPDATE requests SET status='New',pilot_id=NULL,assign=NULL,price=NULL,fee=NULL WHERE pilot_id=? AND status IN ('Assigned','Accepted')").bind(uid);
     if (what === "password") await db.batch([await setPassword(uid, String(b.password ?? "")), logOut]);
-    else if (what === "disable") await db.batch([db.prepare("INSERT OR IGNORE INTO disabled VALUES (?)").bind(uid), logOut, release]);
+    else if (what === "disable") {
+      // the next pilot on a released job must not see this pilot's conversation with SPIM
+      const talk = db.prepare("DELETE FROM messages WHERE thread='pilot' AND request_id IN (SELECT id FROM requests WHERE pilot_id=? AND status IN ('Assigned','Accepted'))").bind(uid);
+      await withMessages(db, [talk], [db.prepare("INSERT OR IGNORE INTO disabled VALUES (?)").bind(uid), logOut, release]);
+    }
     else if (what === "enable") await db.prepare("DELETE FROM disabled WHERE user_id=?").bind(uid).run();
     else {
       // accounts with orders or shoots are kept so the records stay complete
       if (await db.prepare("SELECT 1 FROM requests WHERE builder_id=?1 OR pilot_id=?1 UNION SELECT 1 FROM captures WHERE pilot_id=?1 LIMIT 1").bind(uid).first())
         throw new Fail(409, "This account has orders or shoots. Disable it instead.");
-      await db.batch([logOut, ...["compliance", "disabled", "seen"].map(x => db.prepare(`DELETE FROM ${x} WHERE user_id=?`).bind(uid)),
+      // what a team member wrote stays in the threads as "SPIM" (author 0, as account numbers can be reused); anyone else's goes
+      const theirs = [
+        db.prepare("UPDATE messages SET user_id=0 WHERE user_id=?1 AND EXISTS (SELECT 1 FROM users WHERE id=?1 AND role='admin')").bind(uid),
+        db.prepare("DELETE FROM messages WHERE user_id=?").bind(uid)
+      ];
+      await withMessages(db, theirs, [logOut, ...["compliance", "disabled", "seen"].map(x => db.prepare(`DELETE FROM ${x} WHERE user_id=?`).bind(uid)),
         db.prepare("DELETE FROM declines WHERE pilot_id=?").bind(uid), db.prepare("DELETE FROM users WHERE id=?").bind(uid)]);
     }
     return json({ ok: true });
@@ -268,7 +286,7 @@ async function route({ request, env }) {
     let q;
     if (me.role === "admin") q = db.prepare(`SELECT ${base},r.budget,r.price,r.fee,r.assign,r.pilot_id,u.name AS builder,p.name AS pilot,x.cancel_reason,x.cancelled_by,x.tour_url,${paid}'builder') AS paid,${paid}'pilot') AS paid_out ${from} ORDER BY r.id`);
     else if (me.role === "builder") q = db.prepare(`SELECT ${base},r.budget,r.price,(r.pilot_id IS NOT NULL OR r.assign='house') AS shoot,x.cancel_reason,x.cancelled_by,CASE WHEN r.status='Delivered' THEN x.tour_url END AS tour_url,${paid}'builder') AS paid ${from} WHERE r.builder_id=? ORDER BY r.id`).bind(me.id);
-    else q = db.prepare(`SELECT ${base},r.fee,${paid}'pilot' AND y.pilot_id=?1) AS paid_out ${from} WHERE ${forPilot} ORDER BY r.id`).bind(me.id, me.city);
+    else q = db.prepare(`SELECT ${base},r.fee,r.pilot_id IS ?1 AS mine,${paid}'pilot' AND y.pilot_id=?1) AS paid_out ${from} WHERE ${forPilot} ORDER BY r.id`).bind(me.id, me.city);
     const rows = (await q.all()).results;
     if (me.role === "admin") {
       const pays = (await db.prepare("SELECT id,request_id,kind,amount,date,ref FROM payments ORDER BY date,id").all()).results;
@@ -277,25 +295,99 @@ async function route({ request, env }) {
     return json(rows);
   }
 
-  // "new for you": orders whose state this user hasn't marked as read
+  // messages on an order. SPIM is in the middle: the builder and the pilot each have their own thread
+  // with SPIM and can never read the other one.
+  // unread = written by the other side, after the last message this user has seen
+  const unread = async () => {
+    const who = me.role === "admin" ? "u.role IN ('builder','pilot') AND ?1>0"
+      : me.role === "builder" ? "m.thread='builder' AND r.builder_id=?1 AND m.user_id<>?1"
+        : "m.thread='pilot' AND r.pilot_id=?1 AND m.user_id<>?1";
+    try {
+      return (await db.prepare(`SELECT m.request_id,m.thread,r.area,COUNT(*) AS n,MAX(m.id) AS last,MAX(u.name) AS name
+        FROM messages m JOIN requests r ON r.id=m.request_id LEFT JOIN users u ON u.id=m.user_id
+        LEFT JOIN seen s ON s.user_id=?1 AND s.request_id=-(m.request_id*2+(m.thread='pilot'))
+        WHERE ${who} AND m.id>COALESCE(CAST(s.state AS INTEGER),0)
+        GROUP BY m.request_id,m.thread ORDER BY last DESC`).bind(me.id).all()).results;
+    } catch (e) { if (!noMessages(e)) throw e; return []; }
+  };
+  if (GET("messages/unread")) return json((await unread()).map(x => ({ request_id: x.request_id, thread: x.thread, n: x.n })));
+  const chat = path.match(/^messages\/(\d{1,12})(\/read)?$/);
+  if (chat && (request.method === "POST" || (request.method === "GET" && !chat[2]))) {
+    const rid = +chat[1], wanted = request.method === "GET" ? url.searchParams.get("thread") : b.thread;
+    const thread = me.role === "admin" ? wanted || "builder" : me.role;
+    if (!["builder", "pilot"].includes(thread)) throw new Fail(400, "Bad request");
+    if (wanted && wanted !== thread) throw new Fail(403, "Not allowed");
+    const r = await db.prepare("SELECT r.builder_id,r.pilot_id,u.name AS builder,p.name AS pilot FROM requests r LEFT JOIN users u ON u.id=r.builder_id LEFT JOIN users p ON p.id=r.pilot_id WHERE r.id=?").bind(rid).first();
+    // someone else's order (or a job only offered to a pilot) looks the same as a missing one
+    if (!r || (me.role === "builder" && r.builder_id !== me.id) || (me.role === "pilot" && r.pilot_id !== me.id)) throw new Fail(404, "No such order");
+    if (chat[2]) {
+      const last = Number(b.last);
+      if (!Number.isSafeInteger(last) || last < 1) throw new Fail(400, "Bad request");
+      // only moves forward, and never past what the thread holds
+      await db.prepare(`INSERT INTO seen (user_id,request_id,state) SELECT ?1,?2,CAST(MAX(id) AS TEXT) FROM messages WHERE request_id=?3 AND thread=?4 AND id<=?5 HAVING MAX(id) IS NOT NULL
+        ON CONFLICT(user_id,request_id) DO UPDATE SET state=excluded.state WHERE CAST(excluded.state AS INTEGER)>CAST(seen.state AS INTEGER)`)
+        .bind(me.id, threadKey(rid, thread), rid, thread, last).run();
+      return json({ ok: true });
+    }
+    if (request.method === "GET") {
+      const rows = (await db.prepare("SELECT m.id,m.user_id,m.body,m.created,u.name,u.role FROM messages m LEFT JOIN users u ON u.id=m.user_id WHERE m.request_id=? AND m.thread=? ORDER BY m.id DESC LIMIT 201").bind(rid, thread).all()).results;
+      const messages = rows.slice(0, 200).reverse().map(m => {
+        const spim = !m.role || m.role === "admin";
+        // outside SPIM, nobody learns which team member wrote
+        const from = me.role === "admin" ? m.name || "SPIM" : spim ? "SPIM" : m.name;
+        return { id: m.id, body: m.body, created: m.created, from, spim, mine: me.role === "admin" ? spim : m.user_id === me.id };
+      });
+      return json({ thread, messages, more: rows.length > 200, ...(me.role === "admin" ? { builder: r.builder, pilot: r.pilot, pilot_id: r.pilot_id } : {}) });
+    }
+    if (typeof b.body !== "string" || !b.body.trim()) throw new Fail(400, "Write a message first");
+    const body = b.body.trim();
+    if (body.length > 1000) throw new Fail(400, "Keep the message under 1000 characters");
+    // the team says which pilot it is writing to, so words for one pilot can't reach their replacement
+    const to = me.role === "admin" && thread === "pilot" ? Number(b.to) : null;
+    if (me.role === "admin" && thread === "pilot" && (!r.pilot_id || r.pilot_id !== to)) throw new Fail(409, r.pilot_id ? "The pilot on this order has changed. Check, then send again." : "No pilot is on this order yet");
+    const perMinute = me.role === "admin" ? 60 : 15, perDay = me.role === "admin" ? 2000 : 300;
+    const still = me.role === "builder" ? "builder_id=?3" : me.role === "pilot" ? "pilot_id=?3" : thread === "pilot" ? "pilot_id=?5" : "1";
+    // the last message in the thread sent again within 20 seconds is a repeat, not a second message
+    const repeat = "SELECT id FROM messages WHERE id=(SELECT MAX(id) FROM messages WHERE request_id=?1 AND thread=?2) AND user_id=?3 AND body=?4 AND created>datetime('now','-20 seconds')";
+    const binds = [rid, thread, me.id, body, ...(still.includes("?5") ? [to] : [])];
+    // checked and saved in one statement, so parallel requests can't slip past
+    const saved = await db.prepare(`INSERT INTO messages (request_id,thread,user_id,body) SELECT ?1,?2,?3,?4
+      WHERE EXISTS (SELECT 1 FROM requests WHERE id=?1 AND ${still}) AND NOT EXISTS (${repeat})
+      AND (SELECT COUNT(*) FROM messages WHERE user_id=?3 AND created>datetime('now','-60 seconds'))<${perMinute}
+      AND (SELECT COUNT(*) FROM messages WHERE user_id=?3 AND created>datetime('now','-1 day'))<${perDay} RETURNING id`).bind(...binds).first();
+    if (saved) return json({ id: saved.id });
+    const same = await db.prepare(repeat).bind(rid, thread, me.id, body).first();
+    if (same) return json({ id: same.id });
+    const sent = await db.prepare("SELECT COUNT(*) AS n FROM messages WHERE user_id=? AND created>datetime('now','-60 seconds')").bind(me.id).first();
+    if (sent.n >= perMinute) throw new Fail(429, "You are sending too fast. Wait a minute.");
+    const day = await db.prepare("SELECT COUNT(*) AS n FROM messages WHERE user_id=? AND created>datetime('now','-1 day')").bind(me.id).first();
+    if (day.n >= perDay) throw new Fail(429, "That is the most messages for one day. Try again tomorrow.");
+    throw new Fail(409, "This job has already changed. Refresh and try again.");
+  }
+
+  // "new for you": unread messages, and orders whose state this user hasn't marked as read
   const news = async () => {
     const mine = me.role === "admin" ? "1" : me.role === "builder" ? "r.builder_id=?1" : forPilot;
     const q = db.prepare(`SELECT r.id,r.area,r.status,x.cancelled_by,x.cancel_reason,
       (SELECT COALESCE(SUM(amount),0) FROM payments y WHERE y.request_id=r.id AND y.kind='${me.role === "pilot" ? "pilot" : "builder"}'${me.role === "pilot" ? " AND y.pilot_id=?1" : ""}) AS paid
       FROM requests r LEFT JOIN order_extra x ON x.request_id=r.id WHERE ${mine} ORDER BY r.id DESC`);
-    const [rows, read] = await Promise.all([
+    const [talk, rows, read] = await Promise.all([
+      unread(),
       (me.role === "admin" ? q : me.role === "builder" ? q.bind(me.id) : q.bind(me.id, me.city)).all(),
       db.prepare("SELECT request_id,state FROM seen WHERE user_id=?").bind(me.id).all()
     ]);
     const was = new Map(read.results.map(s => [s.request_id, s.state]));
-    return rows.results.map(r => {
+    // a message alert uses the thread's read mark, so "Mark as read" and opening the thread agree
+    const said = talk.map(x => ({ id: threadKey(x.request_id, x.thread), state: String(x.last),
+      msg: `${x.n > 1 ? x.n + " new messages" : "New message"} from ${me.role !== "admin" ? "SPIM" : `${x.name} (${x.thread})`} on R-${x.request_id} (${x.area})` }));
+    return said.concat(rows.results.map(r => {
       const state = me.role === "admin" ? r.status : r.status + "|" + r.paid, job = `R-${r.id} (${r.area})`;
       let msg = "";
       if (me.role === "admin") msg = r.status === "New" ? `New request ${job}` : r.status === "Shot" ? `${job} is shot and waiting for your check` : r.status === "Cancelled" && r.cancelled_by === "builder" ? `The builder cancelled ${job}` : "";
       else if (me.role === "builder") msg = r.status === "Cancelled" ? (r.cancelled_by === "admin" ? `SPIM cancelled ${job}: ${r.cancel_reason}` : "") : r.status === "New" ? "" : `${job} is now ${r.status}` + (r.paid ? `, ${"₹" + r.paid.toLocaleString("en-IN")} payment recorded` : "");
       else msg = r.status === "Assigned" ? `New job ${job}` : r.status === "Cancelled" ? `Job ${job} was cancelled` : r.status === "Delivered" ? `${job} was approved` + (r.paid ? `, ${"₹" + r.paid.toLocaleString("en-IN")} payout recorded` : "") : r.paid ? `Payout recorded for ${job}` : "";
       return { id: r.id, state, msg };
-    }).filter(n => n.msg && was.get(n.id) !== n.state).slice(0, 30);
+    }).filter(n => n.msg && was.get(n.id) !== n.state)).slice(0, 30);
   };
   if (GET("alerts")) return json(await news());
   if (POST("alerts/seen")) {
@@ -373,7 +465,8 @@ async function route({ request, env }) {
   const m = request.method === "POST" && path.match(/^requests\/(\d+)\/(assign|approve|accept|decline|shot)$/);
   if (!m) throw new Fail(404, "Not found");
   const id = +m[1], act = m[2];
-  const run = async q => { if (!(await q.run()).meta.changes) throw new Fail(409, "This job has already changed. Refresh and try again."); return json({ ok: true }); };
+  const changed = ([res]) => { if (!res.meta.changes) throw new Fail(409, "This job has already changed. Refresh and try again."); return json({ ok: true }); };
+  const run = async q => changed([await q.run()]);
   if (act === "assign") {
     only("admin");
     const price = rupees(b.price), fee = rupees(b.fee);
@@ -389,7 +482,9 @@ async function route({ request, env }) {
       pilot = +b.pilot;
     } else if (assign !== "any") throw new Fail(400, "Pick who shoots it");
     await db.prepare("DELETE FROM declines WHERE request_id=?").bind(id).run();
-    return run(db.prepare("UPDATE requests SET status=?,assign=?,pilot_id=?,price=?,fee=? WHERE id=? AND status='New'").bind(status, assign, pilot, price, fee, id));
+    // whoever is put on the job now starts with an empty pilot thread
+    const clear = db.prepare("DELETE FROM messages WHERE thread='pilot' AND request_id=?1 AND EXISTS (SELECT 1 FROM requests WHERE id=?1 AND status='New')").bind(id);
+    return changed(await withMessages(db, [clear], [db.prepare("UPDATE requests SET status=?,assign=?,pilot_id=?,price=?,fee=? WHERE id=? AND status='New'").bind(status, assign, pilot, price, fee, id)]));
   }
   if (act === "approve") { only("admin"); return run(db.prepare("UPDATE requests SET status='Delivered' WHERE id=? AND (status='Shot' OR (status='Accepted' AND assign='house'))").bind(id)); }
   only("pilot");
@@ -399,7 +494,8 @@ async function route({ request, env }) {
   const job = await db.prepare(`SELECT r.assign FROM requests r WHERE r.id=?3 AND r.status='Assigned' AND ${forPilot}`).bind(me.id, me.city, id).first();
   if (!job) throw new Fail(409, "This job has already changed. Refresh and try again.");
   if (job.assign === "any") { await db.prepare("INSERT OR IGNORE INTO declines VALUES (?,?)").bind(id, me.id).run(); return json({ ok: true }); }
-  return run(db.prepare("UPDATE requests SET status='New',pilot_id=NULL,assign=NULL,price=NULL,fee=NULL WHERE id=? AND pilot_id=? AND status='Assigned'").bind(id, me.id));
+  const talk = db.prepare("DELETE FROM messages WHERE thread='pilot' AND request_id=?1 AND EXISTS (SELECT 1 FROM requests WHERE id=?1 AND pilot_id=?2 AND status='Assigned')").bind(id, me.id);
+  return changed(await withMessages(db, [talk], [db.prepare("UPDATE requests SET status='New',pilot_id=NULL,assign=NULL,price=NULL,fee=NULL WHERE id=? AND pilot_id=? AND status='Assigned'").bind(id, me.id)]));
 }
 
 export async function onRequest(context) {
@@ -408,6 +504,7 @@ export async function onRequest(context) {
     if (e instanceof Fail) return json({ error: e.message }, e.status);
     if (missing002(e)) return json({ error: "Database update needed: run db/002.sql in the D1 console" }, 503);
     if (/no such table: (order_extra|payments|previews|seen)\b/.test(String(e.message))) return json({ error: "Database update needed: run db/006.sql in the D1 console" }, 503);
+    if (noMessages(e)) return json({ error: "Messages are not switched on yet: run db/007.sql in the D1 console" }, 503);
     console.error(e); return json({ error: "Something went wrong" }, 500);
   }
 }

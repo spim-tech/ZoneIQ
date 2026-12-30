@@ -186,6 +186,48 @@
     });
   }
 
+  /* Replay: a drone marker flies the recorded paths, oldest first, leaving a glowing trail. */
+  let flight = null;
+  const flown = p => capsFor(p, view).filter(c => c.path && c.path.length > 1).sort((a, b) => a.date.localeCompare(b.date));
+  function stopReplay() {
+    if (!flight) return;
+    cancelAnimationFrame(flight.frame); flight.layer.remove(); flight = null;
+    const b = $("replay"); if (b) b.textContent = "▶ Replay flight";
+  }
+  function replay() {
+    if (flight) return stopReplay();
+    const caps = flown(sel); if (!caps.length) return;
+    if (phone.matches) sheet("peek");
+    const layer = L.layerGroup().addTo(map);
+    const drone = L.marker(caps[0].path[0], { interactive: false, zIndexOffset: 1000, icon: L.divIcon({ className: "drone", iconSize: [36, 36], html: '<svg viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.6"><circle cx="5" cy="5" r="3"/><circle cx="19" cy="5" r="3"/><circle cx="5" cy="19" r="3"/><circle cx="19" cy="19" r="3"/><path d="M7 7l10 10M17 7L7 17"/></g></svg>' }) }).addTo(layer);
+    let i = 0, start = 0, trail = null, glow = null, lengths = [];
+    const still = matchMedia("(prefers-reduced-motion:reduce)").matches;
+    const step = now => {
+      const path = caps[i].path;
+      if (!start) {
+        start = now; lengths = path.slice(1).map((b, k) => G.dist(path[k], b));
+        glow = L.polyline([], { color: "#22d3ee", weight: 12, opacity: .3, interactive: false }).addTo(layer);
+        trail = L.polyline([], { color: "#22d3ee", weight: 4, interactive: false }).addTo(layer);
+        drone.bindTooltip(esc(day(caps[i].date)), { permanent: true, direction: "top", offset: [0, -16] }).openTooltip();
+        drone.setTooltipContent(esc(day(caps[i].date)));
+      }
+      const total = lengths.reduce((a, b) => a + b, 0), t = still ? 1 : Math.min(1, (now - start) / 5000);
+      let left = total * t, k = 0;
+      while (k < lengths.length - 1 && left > lengths[k]) left -= lengths[k++];
+      const a = path[k], b = path[k + 1], f = lengths[k] ? Math.min(1, left / lengths[k]) : 1, at = [a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f];
+      const done = [...path.slice(0, k + 1), at];
+      glow.setLatLngs(done); trail.setLatLngs(done);
+      drone.setLatLng(at);
+      if (t >= 1) {
+        if (++i >= caps.length) { flight.done = true; const btn = $("replay"); if (btn) btn.textContent = "Clear replay"; return; }
+        start = 0;
+      }
+      flight.frame = requestAnimationFrame(step);
+    };
+    flight = { layer, frame: requestAnimationFrame(step) };
+    $("replay").textContent = "Stop replay";
+  }
+
   function redraw() {
     map.layer.clearLayers(); if (map2) map2.layer.clearLayers();
     if (cmp && sel) { drawPlace(map, sel, cmp[0], true); drawPlace(map2, sel, cmp[1], true); }
@@ -304,6 +346,7 @@
         ${r.older > (p.kind === "road" ? 40 : 200) ? `<p class="stale">${p.kind === "road" ? km(r.older) + " km" : acres(r.older) + " acres"} of this was last shot over 6 months ago.</p>` : ""}
         ${ds.length ? `<h3>Dates shot</h3><div class="chips timeline">${["all", ...ds].map(d => `<button class="chip" data-d="${esc(d)}" aria-pressed="${view === d}">${d === "all" ? "All approved" : `${esc(day(d))}<small>${season(d)}</small>`}</button>`).join("")}</div>` : ""}
         ${ds.length > 1 ? `<button class="btn sm" id="cmp">Compare two dates</button>` : ""}
+        ${flown(p).length ? `<button class="btn sm" id="replay">${flight ? flight.done ? "Clear replay" : "Stop replay" : "▶ Replay flight"}</button>` : ""}
         ${gaps}
         ${picsHtml(p, hasShoot)}
         <h3>Shoots</h3>${(view === "all" ? p.captures : caps).slice().sort((a, b) => b.date.localeCompare(a.date)).map(capLine).join("") || `<p class="hint">Not shot yet.</p>`}
@@ -348,7 +391,7 @@
     if (phone.matches) sheet("half"); else collapse(false);
     return t;
   }
-  function endTools() { drawing = null; upload = null; gapMark = null; clearTimeout(toastTimer); document.body.classList.remove("tooling"); $("tool").hidden = true; $("tool").innerHTML = ""; }
+  function endTools() { stopReplay(); drawing = null; upload = null; gapMark = null; clearTimeout(toastTimer); document.body.classList.remove("tooling"); $("tool").hidden = true; $("tool").innerHTML = ""; }
   function fail(msg) { const el = $("err"); if (el) el.textContent = msg; else note(msg); }
   async function reload(keep) {
     places = await api("places"); cache = new Map();
@@ -542,7 +585,8 @@
   $("info").addEventListener("click", async e => {
     const b = e.target.closest("button"); if (!b || !sel) return;
     const p = sel;
-    if (b.dataset.d) { view = b.dataset.d; gapMark = null; render(); }
+    if (b.id === "replay") replay();
+    else if (b.dataset.d) { stopReplay(); view = b.dataset.d; gapMark = null; render(); }
     else if (b.dataset.gap) { const g = gapsOf(measure(p, capsFor(p, view)))[+b.dataset.gap]; if (g) { gapMark = g.pts; if (phone.matches) sheet("half"); fit(g.pts); redraw(); } }
     else if (b.id === "tolist") back();
     else if (b.id === "cmp") { if (cmp) setCompare(null); else { endTools(); const d = dates(p); setCompare([d[d.length - 2], d[d.length - 1]]); } render(); }
@@ -605,6 +649,13 @@
     if (document.visibilityState !== "visible" || demo || !me || cmp || drawing || upload || saving || pic.busy || !$("tool").hidden) return;
     reload().then(render, () => {});
   });
+  // live: pick up newly approved shoots without a reload, without disturbing anything being done
+  setInterval(async () => {
+    if (document.visibilityState !== "visible" || demo || !me || cmp || drawing || upload || saving || pic.busy || flight || !$("tool").hidden || $("panel").contains(document.activeElement) && /INPUT|SELECT|TEXTAREA/.test(document.activeElement.tagName)) return;
+    const before = JSON.stringify(places);
+    try { await reload(); } catch (e) { return; }
+    if (JSON.stringify(places) !== before) { render(); note("Coverage just updated"); }
+  }, 20000);
   function fromHash() {
     const id = (location.hash.match(/^#place=(\d+)$/) || [])[1];
     const p = id && places.find(x => String(x.id) === id);

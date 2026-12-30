@@ -5,7 +5,7 @@
 <meta name="theme-color" content="#ffffff">
 <title>ZoneIQ · Admin</title>
 <link rel="preload" href="assets/fonts/inter-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="css/ui.css"><link rel="stylesheet" href="css/dash.css">
+<link rel="stylesheet" href="css/ui.css"><link rel="stylesheet" href="css/dash.css"><link rel="stylesheet" href="css/chat.css">
 </head>
 <body class="dash">
 <aside class="side">
@@ -140,7 +140,7 @@
   </form>
 </dialog>
 
-<script src="js/dash.js"></script><script src="js/store.js"></script><script src="js/maps-config.js"></script><script src="js/geo.js"></script><script src="js/minimap.js"></script>
+<script src="js/dash.js"></script><script src="js/store.js"></script><script src="js/chat.js"></script><script src="js/maps-config.js"></script><script src="js/geo.js"></script><script src="js/minimap.js"></script>
 <script>
 let list = [], pilots = [], shootRows = [], leadCount = 0, filter = "All";
 const FILTERS = { "All": () => true, "To do": r => r.status === "New" || r.status === "Shot" || (r.status === "Accepted" && r.assign === "house"), "New": r => r.status === "New", "In progress": r => ["Assigned", "Accepted", "Shot"].includes(r.status), "Delivered": r => r.status === "Delivered", "Cancelled": r => r.status === "Cancelled" };
@@ -170,7 +170,7 @@ const card = r => orderCard({
     r.pilot && ["Pilot", esc(r.pilot)]
   ],
   note: r.status === "Cancelled" ? `Cancelled by ${r.cancelled_by === "builder" ? "the builder" : "SPIM"}${r.cancel_reason ? ": " + r.cancel_reason : ""}` : "",
-  actions: action(r), menu: extras(r)
+  actions: action(r) + chatButton(r.id), menu: extras(r)
 });
 function drawBoard() {
   const q = $("#find").value.trim().toLowerCase();
@@ -325,6 +325,7 @@ document.addEventListener("click", async e => {
     act(async () => { await api(`users/${u.id}/${what}`, body); return { password: "Password changed", disable: "Account disabled", enable: "Account enabled", delete: "Account deleted" }[what]; }, render);
   }
 });
+startChat("admin");
 start("admin", render);
 </script>
 </body>

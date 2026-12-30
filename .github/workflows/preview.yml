@@ -33,9 +33,10 @@ jobs:
         env:
           TEST_PASSWORD: ${{ secrets.SETUP_KEY }}
         run: |
-          for f in db/schema.sql db/002.sql db/003.sql db/004.sql db/005.sql db/006.sql db/preview-sample.sql; do wrangler d1 execute zoneiq-preview --remote --yes --file="$f"; done
+          for f in db/schema.sql db/002.sql db/003.sql db/004.sql db/005.sql db/006.sql db/007.sql db/preview-sample.sql; do wrangler d1 execute zoneiq-preview --remote --yes --file="$f"; done
           node db/test-accounts.mjs > "$RUNNER_TEMP/accounts.sql"
           wrangler d1 execute zoneiq-preview --remote --yes --file="$RUNNER_TEMP/accounts.sql"
+          wrangler d1 execute zoneiq-preview --remote --yes --file=db/preview-demo.sql
       - name: Deploy preview
         run: wrangler pages deploy --project-name=zoneiq --branch=preview
       - name: Check the deployed preview
